@@ -94,7 +94,7 @@ struct AuthView: View {
 
     private var heroSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Mobile Messenger")
+            Text("Replikto")
                 .font(.largeTitle.weight(.bold))
                 .accessibilityAddTraits(.isHeader)
             Text("Вход по коду из Telegram")
