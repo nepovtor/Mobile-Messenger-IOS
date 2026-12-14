@@ -165,50 +165,53 @@ export function MapPage() {
 
   return (
     <div className="app-page app-page--map px-4 py-4 sm:px-6 sm:py-6">
-      <div className="app-grid-fade" />
-      <div className="glass-orb left-[-4rem] top-[5rem] h-44 w-44 bg-cyan-400/20" />
-      <div className="glass-orb right-[10%] top-[10%] h-60 w-60 bg-emerald-400/14" />
-
       <div className="relative z-10 mx-auto flex max-w-[1480px] flex-col gap-4">
         <Card className="app-shell p-4 sm:p-6">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
             <div>
               <div className="app-kicker">
                 <Compass className="h-3.5 w-3.5" />
-                Shared map
+                Контакты
               </div>
               <h1 className="mt-4 text-3xl font-semibold text-white sm:text-4xl">
-                Privacy-first location workspace
+                Карта
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">
-                Публикуйте свою точку только когда это действительно нужно,
-                обновляйте её одним действием и открывайте личный чат прямо из
-                карты.
+                Покажите своё местоположение или откройте чат прямо с карты.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Card className="p-4">
                 <p className="app-mono text-[11px] uppercase tracking-[0.2em] text-slate-500">
-                  Sharing
+                  Геопозиция
                 </p>
                 <p className="mt-2 text-sm font-semibold text-white">
-                  {myLocation?.sharingEnabled ? "Enabled" : "Off"}
+                  {myLocation?.sharingEnabled ? "Включена" : "Выключена"}
                 </p>
               </Card>
               <Card className="p-4">
                 <p className="app-mono text-[11px] uppercase tracking-[0.2em] text-slate-500">
-                  Contacts
+                  Контакты
                 </p>
                 <p className="mt-2 text-sm font-semibold text-white">
-                  {contactLocations.length} visible
+                  {contactLocations.length} на карте
                 </p>
               </Card>
               <Card className="p-4">
                 <p className="app-mono text-[11px] uppercase tracking-[0.2em] text-slate-500">
-                  Realtime
+                  Соединение
                 </p>
                 <p className="mt-2 text-sm font-semibold capitalize text-white">
-                  {connectionState}
+                  {(
+                    {
+                      connected: "В сети",
+                      connecting: "Подключение",
+                      reconnecting: "Переподключение",
+                      disconnected: "Нет связи",
+                      idle: "Нет связи",
+                      error: "Нет связи",
+                    } as Record<string, string>
+                  )[connectionState] ?? "Нет связи"}
                 </p>
               </Card>
             </div>

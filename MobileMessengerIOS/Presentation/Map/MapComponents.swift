@@ -34,15 +34,7 @@ struct MapMarkerBadge: View {
         VStack(spacing: 6) {
             ZStack {
                 Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: isCurrentUser
-                                ? [AppTheme.mint.opacity(0.92), AppTheme.primary.opacity(0.78)]
-                                : [AppTheme.primary.opacity(0.92), AppTheme.aqua.opacity(0.78)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                    .fill(isCurrentUser ? Color(uiColor: .systemIndigo) : AppTheme.primary)
                     .frame(width: 44, height: 44)
 
                 Text(ProfileViewModel.makeInitials(from: title))

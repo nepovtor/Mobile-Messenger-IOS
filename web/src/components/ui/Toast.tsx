@@ -41,7 +41,7 @@ export function Toast({
       exit={{ opacity: 0, y: -12, scale: 0.97 }}
       transition={{ duration: 0.18, ease: "easeOut" }}
       className={clsx(
-        "pointer-events-auto w-full rounded-[24px] border px-4 py-3.5 shadow-[0_24px_70px_rgba(3,8,20,0.5)] backdrop-blur-2xl",
+        "pointer-events-auto w-full rounded-[24px] border px-4 py-3.5",
         toneClasses[toast.tone],
       )}
       role={toast.tone === "danger" ? "alert" : "status"}

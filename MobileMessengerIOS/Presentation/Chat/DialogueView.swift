@@ -142,7 +142,6 @@ struct DialogueView: View {
                                         Capsule(style: .continuous)
                                             .fill(AppTheme.primary)
                                     )
-                                    .shadow(color: Color.black.opacity(0.16), radius: 8, y: 3)
                             }
                             .buttonStyle(.plain)
                             .padding(12)
@@ -321,7 +320,7 @@ struct DialogueView: View {
                         Image(systemName: "paperplane.fill")
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
+                            .frame(width: 44, height: 44)
                             .liquidGlassCircle(
                                 tint: AppTheme.primary,
                                 secondaryTint: AppTheme.aqua,
@@ -338,6 +337,7 @@ struct DialogueView: View {
                                 .padding(.leading, 6)
                         }
                         TextEditor(text: $viewModel.inputText)
+                            .accessibilityLabel("Сообщение")
                             .scrollContentBackground(.hidden)
                             .frame(minHeight: 24, maxHeight: 108)
                             .padding(.horizontal, 2)
@@ -356,7 +356,7 @@ struct DialogueView: View {
                             Image(systemName: "paperplane.fill")
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .frame(width: 40, height: 40)
+                                .frame(width: 44, height: 44)
                                 .liquidGlassCircle(
                                     tint: AppTheme.primary,
                                     secondaryTint: AppTheme.aqua,
@@ -365,6 +365,7 @@ struct DialogueView: View {
                         }
                         .disabled(isSendingMedia)
                         .opacity(isSendingMedia ? 0.55 : 1)
+                        .accessibilityLabel("Отправить сообщение")
                     } else {
                         Button {
                             voiceRecorder.start(
@@ -375,7 +376,7 @@ struct DialogueView: View {
                             Image(systemName: "mic.fill")
                                 .font(.system(size: 18, weight: .semibold))
                                 .foregroundStyle(.white)
-                                .frame(width: 40, height: 40)
+                                .frame(width: 44, height: 44)
                                 .liquidGlassCircle(
                                     tint: AppTheme.primary,
                                     secondaryTint: AppTheme.aqua,
@@ -392,7 +393,7 @@ struct DialogueView: View {
             .padding(.trailing, 8)
             .padding(.vertical, 8)
             .liquidGlassCard(
-                cornerRadius: 26,
+                cornerRadius: 16,
                 tint: .white,
                 secondaryTint: AppTheme.aqua,
                 innerDarkness: inputInnerDarkness
@@ -427,16 +428,16 @@ struct DialogueView: View {
         case .error(let message):
             HStack {
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundColor(.white)
+                    .foregroundStyle(Color(uiColor: .systemRed))
                 Text(message)
                     .font(.footnote)
-                    .foregroundColor(.white)
+                    .foregroundStyle(.primary)
                 Spacer()
                 Button("Повторить") {
                     viewModel.retryFailedMessages()
                     self.viewModel.banner = nil
                 }
-                .foregroundColor(.white)
+                .foregroundStyle(AppTheme.aqua)
             }
             .padding()
             .liquidGlassCard(
@@ -533,7 +534,6 @@ private struct NetworkStatusIndicator: View {
                 Circle()
                     .stroke(borderColor, lineWidth: 1)
             }
-            .shadow(color: (isOnline ? AppTheme.mint : AppTheme.amber).opacity(0.35), radius: 4, x: 0, y: 0)
             .accessibilityLabel(isOnline ? "Сеть доступна" : "Нет сети")
             .accessibilityHint("Индикатор состояния сети")
     }
@@ -553,13 +553,7 @@ private struct ChatHeaderView: View {
             ZStack {
                 if chat.isGroup {
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [AppTheme.primary.opacity(0.9), AppTheme.aqua.opacity(0.75)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                        .fill(AppTheme.primary)
 
                     Image(systemName: "person.3.fill")
                         .font(.system(size: 15, weight: .semibold))
@@ -654,7 +648,7 @@ private struct MessageBubbleView: View {
             .padding(.vertical, 12)
             .background(bubbleBackground)
             .overlay {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .stroke(borderColor, lineWidth: 1)
             }
 
@@ -684,18 +678,8 @@ private struct MessageBubbleView: View {
     }
 
     private var bubbleBackground: some View {
-        RoundedRectangle(cornerRadius: 24, style: .continuous)
-            .fill(
-                message.isOutgoing
-                ? AnyShapeStyle(
-                    LinearGradient(
-                        colors: [AppTheme.primary.opacity(0.95), AppTheme.aqua.opacity(0.82)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                : AnyShapeStyle(incomingBubbleBackgroundColor)
-            )
+        RoundedRectangle(cornerRadius: 16, style: .continuous)
+            .fill(message.isOutgoing ? AppTheme.primary : incomingBubbleBackgroundColor)
     }
 
     private var borderColor: Color {
@@ -705,7 +689,7 @@ private struct MessageBubbleView: View {
         if isHighContrastDarkActive {
             return Color.white.opacity(0.12)
         }
-        return Color.white.opacity(0.55)
+        return Color(uiColor: .separator).opacity(0.35)
     }
 
     private var replyTextColor: AnyShapeStyle {
@@ -719,7 +703,7 @@ private struct MessageBubbleView: View {
         if isHighContrastDarkActive {
             return Color(uiColor: .secondarySystemBackground)
         }
-        return Color.white.opacity(0.74)
+        return Color(uiColor: .secondarySystemGroupedBackground)
     }
 
     private var isHighContrastDarkActive: Bool {
@@ -795,7 +779,7 @@ private struct MessageSkeletonBubble: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 14)
             .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(backgroundColor)
             )
 
@@ -807,7 +791,7 @@ private struct MessageSkeletonBubble: View {
         if isHighContrastDarkActive {
             return Color(uiColor: .secondarySystemBackground)
         }
-        return Color.white.opacity(0.55)
+        return Color(uiColor: .separator).opacity(0.35)
     }
 
     private var isHighContrastDarkActive: Bool {

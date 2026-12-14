@@ -8,9 +8,7 @@ export function WorkspaceSwitcher() {
         to="/messenger"
         className={({ isActive }) =>
           `flex items-center justify-center gap-2 rounded-[20px] px-3 py-3 text-center text-sm font-medium transition ${
-            isActive
-              ? "bg-white/[0.12] text-white shadow-[0_12px_30px_rgba(3,8,20,0.22)]"
-              : "text-slate-400"
+            isActive ? "bg-white/[0.12] text-white" : "text-slate-400"
           }`
         }
       >
@@ -21,9 +19,7 @@ export function WorkspaceSwitcher() {
         to="/map"
         className={({ isActive }) =>
           `flex items-center justify-center gap-2 rounded-[20px] px-3 py-3 text-center text-sm font-medium transition ${
-            isActive
-              ? "bg-white/[0.12] text-white shadow-[0_12px_30px_rgba(3,8,20,0.22)]"
-              : "text-slate-400"
+            isActive ? "bg-white/[0.12] text-white" : "text-slate-400"
           }`
         }
       >

@@ -143,7 +143,7 @@ export function MessageBubble({
     >
       <div className="relative max-w-[88%] sm:max-w-[78%]">
         {showAuthor && !isOwn ? (
-          <p className="mb-1 px-1 text-xs font-medium text-cyan-200">
+          <p className="mb-1 px-1 text-xs font-medium text-blue-200">
             {message.authorName}
           </p>
         ) : null}
@@ -153,7 +153,7 @@ export function MessageBubble({
             type="button"
             aria-label="Действия"
             className={clsx(
-              "absolute top-2 z-10 rounded-full border border-white/10 bg-slate-950/92 p-1.5 text-slate-300 shadow-[0_12px_30px_rgba(3,8,20,0.28)] transition hover:bg-slate-900 hover:text-white",
+              "absolute top-2 z-10 rounded-full border border-white/10 bg-slate-950/92 p-1.5 text-slate-300 transition hover:bg-slate-900 hover:text-white",
               // Mobile messages stay visually whole: the edit menu is a
               // desktop hover affordance, not a separate control beside each
               // bubble.
@@ -168,9 +168,9 @@ export function MessageBubble({
 
         <div
           className={clsx(
-            "rounded-[22px] px-3.5 py-2.5 shadow-[0_16px_38px_rgba(5,12,24,0.18)] sm:px-4",
+            "rounded-2xl px-3.5 py-2.5 sm:px-4",
             isOwn
-              ? "rounded-br-md bg-[linear-gradient(135deg,#0ea5e9,#2563eb)] text-white"
+              ? "rounded-br-md bg-[#234b79] text-white"
               : "rounded-bl-md border border-white/8 bg-white/6 text-white",
             message.status === "failed" &&
               "border border-rose-400/20 bg-rose-500/14 text-rose-50",
@@ -312,7 +312,7 @@ export function MessageBubble({
         {isMenuOpen ? (
           <div
             className={clsx(
-              "absolute top-full z-20 mt-2 min-w-39 rounded-2xl border border-white/10 bg-[#0b1420]/96 p-1.5 shadow-[0_22px_60px_rgba(3,8,20,0.46)] backdrop-blur-2xl",
+              "absolute top-full z-20 mt-2 min-w-39 rounded-2xl border border-white/10 bg-[#0b1420]/96 p-1.5",
               isOwn ? "right-0" : "left-0",
             )}
           >

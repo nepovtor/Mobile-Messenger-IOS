@@ -32,8 +32,7 @@ const plans: Array<{
     name: "Starter",
     price: "$4.99 / month",
     audience: "Для личного использования и базового доступа",
-    accentClassName:
-      "border-cyan-300/20 bg-[linear-gradient(145deg,rgba(34,211,238,0.18),rgba(15,23,42,0.94))]",
+    accentClassName: "border-cyan-300/20 bg-[#181d26]",
     features: [
       "личные диалоги и карта",
       "быстрый старт из Telegram",
@@ -45,8 +44,7 @@ const plans: Array<{
     name: "Team",
     price: "$14.99 / month",
     audience: "Для команд, дежурных и небольших рабочих групп",
-    accentClassName:
-      "border-amber-300/20 bg-[linear-gradient(145deg,rgba(251,191,36,0.2),rgba(15,23,42,0.94))]",
+    accentClassName: "border-amber-300/20 bg-[#181d26]",
     features: [
       "общие пространства команды",
       "расширенные сценарии карты",
@@ -58,8 +56,7 @@ const plans: Array<{
     name: "Business",
     price: "$39 / month",
     audience: "Для ops, monitoring и admin-сценариев",
-    accentClassName:
-      "border-emerald-300/20 bg-[linear-gradient(145deg,rgba(16,185,129,0.2),rgba(15,23,42,0.94))]",
+    accentClassName: "border-emerald-300/20 bg-[#181d26]",
     features: [
       "расширенные роли и контроль",
       "отдельная admin-среда",
@@ -160,10 +157,6 @@ export function TelegramSubscriptionPage() {
 
   return (
     <div className="app-page app-page--telegram px-4 py-5 sm:px-6 sm:py-8">
-      <div className="app-grid-fade" />
-      <div className="glass-orb left-[-4rem] top-[2rem] h-40 w-40 bg-sky-400/20" />
-      <div className="glass-orb right-[5%] top-[10%] h-48 w-48 bg-amber-400/18" />
-
       <div className="relative z-10 mx-auto max-w-6xl space-y-5">
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="space-y-4">
@@ -174,7 +167,7 @@ export function TelegramSubscriptionPage() {
             </div>
 
             <div className="space-y-3">
-              <h1 className="bg-gradient-to-r from-sky-200 via-white to-amber-200 bg-clip-text text-4xl font-semibold tracking-tight text-transparent sm:text-6xl">
+              <h1 className="text-4xl font-semibold tracking-tight text-white sm:text-6xl">
                 Telegram Access Hub
               </h1>
               <p className="max-w-3xl text-sm leading-7 text-slate-300 sm:text-base">
