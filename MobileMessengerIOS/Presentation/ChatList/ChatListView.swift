@@ -28,11 +28,18 @@ struct ChatListView: View {
                         Section {
                             ForEach(0..<5, id: \.self) { _ in
                                 ChatRowSkeleton()
-                                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                                     .listRowBackground(Color.clear)
-                                    .listRowSeparator(.hidden)
+                                    .listRowSeparator(.visible)
                             }
                         }
+                    } else if viewModel.chats.isEmpty && !viewModel.isShowingError {
+                        ContentUnavailableView(
+                            viewModel.searchQuery.isEmpty ? "Нет чатов" : "Чаты не найдены",
+                            systemImage: viewModel.searchQuery.isEmpty ? "bubble.left" : "magnifyingglass"
+                        )
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
                     } else {
                         Section {
                             ForEach(viewModel.chats) { chat in
@@ -45,9 +52,9 @@ struct ChatListView: View {
                                         pendingDeleteChat = chat
                                     }
                                 }
-                                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                                 .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
+                                .listRowSeparator(.visible)
                             }
                         }
                     }
@@ -141,9 +148,6 @@ struct ChatListView: View {
 }
 
 private struct ChatRowView: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @EnvironmentObject private var container: AppContainer
-
     let chat: ChatListItem
 
     var body: some View {
@@ -156,15 +160,6 @@ private struct ChatRowView: View {
                         .font(.headline.weight(.semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-
-                    if chat.isGroup {
-                        Text("Группа")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Capsule().fill(groupBadgeBackgroundColor))
-                            .foregroundStyle(groupBadgeTextColor)
-                    }
 
                     Spacer(minLength: 8)
 
@@ -192,7 +187,7 @@ private struct ChatRowView: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                 } else {
-                    Text(chat.isGroup ? "Групповой чат готов к общению" : "Напишите первое сообщение")
+                    Text("Нет сообщений")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
@@ -207,89 +202,26 @@ private struct ChatRowView: View {
                     .background(Capsule().fill(AppTheme.primary))
             }
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color(uiColor: .separator).opacity(0.16), lineWidth: 1)
-        }
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.10 : 0.04), radius: 8, y: 3)
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private var avatar: some View {
-        ZStack {
-            if chat.isGroup {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [AppTheme.primary.opacity(0.85), AppTheme.aqua.opacity(0.75)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-
-                Image(systemName: "person.3.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
-            } else {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: incomingAvatarColors,
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-
-                Text(chat.initials)
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(incomingAvatarTextColor)
+        Circle()
+            .fill(Color(uiColor: .tertiarySystemFill))
+            .frame(width: 46, height: 46)
+            .overlay {
+                if chat.isGroup {
+                    Image(systemName: "person.2")
+                        .font(.subheadline.weight(.semibold))
+                } else {
+                    Text(chat.initials)
+                        .font(.subheadline.weight(.semibold))
+                }
             }
-        }
-        .frame(width: 54, height: 54)
-    }
-
-    private var cardBackgroundStyle: AnyShapeStyle {
-        if isHighContrastDarkActive {
-            return AnyShapeStyle(Color(uiColor: .secondarySystemBackground))
-        }
-        return AnyShapeStyle(Color(uiColor: .systemBackground).opacity(0.72))
-    }
-
-    private var cardBorderColor: Color {
-        if isHighContrastDarkActive {
-            return Color.white.opacity(0.14)
-        }
-        return Color.white.opacity(0.45)
-    }
-
-    private var groupBadgeBackgroundColor: Color {
-        if isHighContrastDarkActive {
-            return Color.blue.opacity(0.24)
-        }
-        return Color.white.opacity(0.65)
-    }
-
-    private var groupBadgeTextColor: Color {
-        isHighContrastDarkActive ? .blue : AppTheme.primary.opacity(0.9)
-    }
-
-    private var incomingAvatarColors: [Color] {
-        if isHighContrastDarkActive {
-            return [Color.blue.opacity(0.28), Color.cyan.opacity(0.18)]
-        }
-        return [Color.white.opacity(0.95), AppTheme.primary.opacity(0.18)]
-    }
-
-    private var incomingAvatarTextColor: Color {
-        isHighContrastDarkActive ? .white : AppTheme.primary.opacity(0.85)
-    }
-
-    private var isHighContrastDarkActive: Bool {
-        colorScheme == .dark && container.highContrastDarkMode
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
     }
 }
 
@@ -382,9 +314,7 @@ private struct CreateGroupChatSheet: View {
                 List {
                     Section {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Соберите группу")
-                                .font(.title3.weight(.semibold))
-                            Text("Выберите минимум двух собеседников, задайте название и откройте общий чат.")
+                            Text("Укажите название и выберите участников.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }

@@ -73,7 +73,6 @@ struct AuthView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
         .animation(.easeInOut(duration: 0.2), value: viewModel.screenMode)
         .animation(.easeInOut(duration: 0.2), value: viewModel.credentialMode)
         .animation(.easeInOut(duration: 0.2), value: viewModel.isCodeSent)
@@ -94,41 +93,21 @@ struct AuthView: View {
     }
 
     private var heroSection: some View {
-        HStack(spacing: 16) {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [AppTheme.primary, AppTheme.aqua],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: 64, height: 64)
-                .overlay {
-                    Image(systemName: "message.fill")
-                        .font(.system(size: 26, weight: .bold))
-                        .foregroundStyle(.white)
-                }
-                .shadow(color: AppTheme.primary.opacity(0.40), radius: 18, y: 8)
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text("Вход в Mobile Messenger")
-                    .font(.system(size: 27, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
-
-                Text("Введите номер — одноразовый код придёт в Telegram.")
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.76))
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Backforth")
+                .font(.largeTitle.weight(.bold))
+                .accessibilityAddTraits(.isHeader)
+            Text("Вход по коду из Telegram")
+                .font(.body)
+                .foregroundStyle(.secondary)
         }
     }
 
     private var authCard: some View {
         VStack(alignment: .leading, spacing: 18) {
-            progressSection
+            Text(stepHeading)
+                .font(.title2.weight(.semibold))
+                .accessibilityAddTraits(.isHeader)
 
             if let lastUsedLogin = viewModel.lastUsedLogin,
                lastUsedLogin.demoAccount != nil {
@@ -151,57 +130,13 @@ struct AuthView: View {
             }
         }
         .padding(18)
-        .background(AuthenticationCardSurface(cornerRadius: 28))
+        .background(AuthenticationCardSurface(cornerRadius: 16))
     }
 
-    private var currentStep: Int {
-        if viewModel.isCodeSent { return 3 }
-        if viewModel.telegramPairingExpiresIn != nil { return 2 }
-        return 1
-    }
-
-    private var progressSection: some View {
-        HStack(spacing: 8) {
-            progressItem(number: 1, title: "Номер")
-            progressConnector(after: 1)
-            progressItem(number: 2, title: "Telegram")
-            progressConnector(after: 2)
-            progressItem(number: 3, title: "Код")
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Шаг \(currentStep) из 3")
-    }
-
-    private func progressItem(number: Int, title: String) -> some View {
-        VStack(spacing: 6) {
-            ZStack {
-                Circle()
-                    .fill(number <= currentStep ? AppTheme.primary : Color.white.opacity(0.10))
-                    .frame(width: 30, height: 30)
-
-                if number < currentStep {
-                    Image(systemName: "checkmark")
-                        .font(.caption.bold())
-                } else {
-                    Text("\(number)")
-                        .font(.caption.bold())
-                }
-            }
-
-            Text(title)
-                .font(.caption.weight(number == currentStep ? .bold : .medium))
-                .foregroundStyle(Color.white.opacity(number <= currentStep ? 0.95 : 0.45))
-        }
-        .foregroundStyle(.white)
-        .frame(minWidth: 58)
-    }
-
-    private func progressConnector(after step: Int) -> some View {
-        Capsule()
-            .fill(step < currentStep ? AppTheme.primary : Color.white.opacity(0.12))
-            .frame(maxWidth: .infinity)
-            .frame(height: 3)
-            .offset(y: -10)
+    private var stepHeading: String {
+        if viewModel.isCodeSent { return "Подтвердите вход" }
+        if viewModel.telegramPairingExpiresIn != nil { return "Подтвердите номер" }
+        return "Войти"
     }
 
     private var contactHint: String {
@@ -209,24 +144,24 @@ struct AuthView: View {
             return "В международном формате, например +375291234567"
         }
         if viewModel.isContactValid {
-            return "Номер заполнен — можно перейти к Telegram"
+            return ""
         }
-        return "Проверьте формат: номер должен начинаться с +"
+        return "Начните номер со знака +."
     }
 
     private var contactHintColor: Color {
-        guard !viewModel.contact.isEmpty else { return Color.white.opacity(0.55) }
-        return viewModel.isContactValid ? AppTheme.aqua : Color(red: 1.0, green: 0.60, blue: 0.60)
+        guard !viewModel.contact.isEmpty else { return Color.secondary }
+        return Color.secondary
     }
 
     private func errorCard(_ message: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.circle.fill")
-                .foregroundStyle(Color(red: 1.0, green: 0.60, blue: 0.60))
+                .foregroundStyle(Color(uiColor: .systemRed))
 
             Text(message)
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(.white.opacity(0.90))
+                .foregroundStyle(Color.primary.opacity(0.90))
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(13)
@@ -246,21 +181,21 @@ struct AuthView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.subheadline.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                 Text(message)
                     .font(.footnote)
-                    .foregroundStyle(Color.white.opacity(0.66))
+                    .foregroundStyle(Color.primary.opacity(0.66))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AuthenticationCardSurface(cornerRadius: 18, fill: Color(red: 0.07, green: 0.14, blue: 0.24)))
+        .background(AuthenticationCardSurface(cornerRadius: 18, fill: Color(uiColor: .secondarySystemGroupedBackground)))
     }
 
     private var contactField: some View {
         VStack(alignment: .leading, spacing: 10) {
-            fieldLabel("1. Ваш номер телефона", systemImage: "iphone")
+            fieldLabel("Номер телефона", systemImage: "iphone")
             TextField(
                 "+375 29 123-45-67",
                 text: Binding(
@@ -272,16 +207,18 @@ struct AuthView: View {
                 .textContentType(.telephoneNumber)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-                .font(.system(size: 18, weight: .medium, design: .rounded))
-                .foregroundStyle(.white)
+                .font(.body)
+                .foregroundStyle(.primary)
                 .padding(.horizontal, 18)
-                .frame(height: 58)
+                .frame(minHeight: 50)
                 .background(fieldBackground)
                 .focused($focusedField, equals: .contact)
 
-            Text(contactHint)
-                .font(.footnote)
-                .foregroundStyle(contactHintColor)
+            if !contactHint.isEmpty {
+                Text(contactHint)
+                    .font(.footnote)
+                    .foregroundStyle(contactHintColor)
+            }
         }
     }
 
@@ -313,11 +250,11 @@ struct AuthView: View {
 
     private var telegramStartSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            fieldLabel("2. Получите код в Telegram", systemImage: "paperplane.fill")
+            fieldLabel("Код из Telegram", systemImage: "paperplane.fill")
 
-            Text("Откроем защищённую ссылку на бота. Отправьте ему свой контакт и вернитесь сюда.")
+            Text("Отправьте боту свой контакт, затем вернитесь за кодом.")
                 .font(.subheadline)
-                .foregroundStyle(Color.white.opacity(0.72))
+                .foregroundStyle(Color.primary.opacity(0.72))
                 .fixedSize(horizontal: false, vertical: true)
 
             primaryButton(
@@ -334,7 +271,7 @@ struct AuthView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(viewModel.isContactValid ? AppTheme.aqua : Color.white.opacity(0.38))
+            .foregroundStyle(viewModel.isContactValid ? AppTheme.aqua : Color.primary.opacity(0.38))
             .disabled(!viewModel.isContactValid || viewModel.isRequestingCode)
         }
     }
@@ -348,7 +285,7 @@ struct AuthView: View {
             )
 
             primaryButton(
-                title: "Я отправил контакт — получить код",
+                title: "Получить код",
                 systemImage: "number.circle.fill",
                 isLoading: viewModel.isRequestingCode,
                 isEnabled: viewModel.isContactValid && !viewModel.isRequestingCode,
@@ -367,23 +304,23 @@ struct AuthView: View {
             if let seconds = viewModel.telegramPairingExpiresIn {
                 Text("Защищённая ссылка активна ещё \(seconds) сек.")
                     .font(.footnote)
-                    .foregroundStyle(Color.white.opacity(0.55))
+                    .foregroundStyle(Color.secondary)
             }
         }
     }
 
     private var verificationSection: some View {
         VStack(alignment: .leading, spacing: 14) {
-            fieldLabel("3. Введите код", systemImage: "number.circle.fill")
+            fieldLabel("Код подтверждения", systemImage: "number.circle.fill")
 
             TextField("Код из Telegram", text: $viewModel.code)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
                 .multilineTextAlignment(.center)
                 .font(.system(size: 24, weight: .bold, design: .monospaced))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
                 .padding(.horizontal, 18)
-                .frame(height: 58)
+                .frame(minHeight: 50)
                 .background(fieldBackground)
                 .focused($focusedField, equals: .code)
                 .onChange(of: viewModel.code) { _, value in
@@ -396,7 +333,7 @@ struct AuthView: View {
             if let seconds = viewModel.codeExpirationSeconds {
                 Text("Код действует ещё \(seconds) сек.")
                     .font(.footnote)
-                    .foregroundStyle(Color.white.opacity(0.55))
+                    .foregroundStyle(Color.secondary)
             }
 
             primaryButton(
@@ -408,7 +345,7 @@ struct AuthView: View {
             )
 
             Button(action: requestCode) {
-                Text("Отправить новый код")
+                Text("Запросить новый код")
                     .font(.subheadline.weight(.semibold))
                     .frame(maxWidth: .infinity)
             }
@@ -425,13 +362,13 @@ struct AuthView: View {
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "person.2.fill")
-                    Text("Демо-вход для разработки")
+                    Text("Демо-аккаунты")
                         .font(.system(size: 16, weight: .bold, design: .rounded))
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.down")
                         .rotationEffect(.degrees(isDemoAccountsExpanded ? 180 : 0))
                 }
-                .foregroundStyle(.white.opacity(0.82))
+                .foregroundStyle(Color.primary.opacity(0.82))
             }
             .buttonStyle(.plain)
 
@@ -454,7 +391,7 @@ struct AuthView: View {
 
                 Text("Демо-аккаунты доступны только в Debug-сборке.")
                     .font(.footnote)
-                    .foregroundStyle(Color.white.opacity(0.55))
+                    .foregroundStyle(Color.secondary)
             }
         }
     }
@@ -468,11 +405,11 @@ struct AuthView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Продолжить как \(lastUsedLogin.title)")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .lineLimit(1)
                 Text(lastUsedLogin.subtitle)
                     .font(.caption)
-                    .foregroundStyle(Color.white.opacity(0.55))
+                    .foregroundStyle(Color.secondary)
             }
 
             Spacer(minLength: 0)
@@ -485,7 +422,7 @@ struct AuthView: View {
             .tint(AppTheme.primary)
         }
         .padding(14)
-        .background(AuthenticationCardSurface(cornerRadius: 18, fill: Color(red: 0.07, green: 0.14, blue: 0.24)))
+        .background(AuthenticationCardSurface(cornerRadius: 18, fill: Color(uiColor: .secondarySystemGroupedBackground)))
     }
 
     private var shouldShowBackendSupport: Bool {
@@ -505,18 +442,18 @@ struct AuthView: View {
                     Image(systemName: "chevron.down")
                         .rotationEffect(.degrees(isBackendSupportExpanded ? 180 : 0))
                 }
-                .foregroundStyle(Color.white.opacity(0.78))
+                .foregroundStyle(Color.primary.opacity(0.78))
             }
             .buttonStyle(.plain)
 
             if isBackendSupportExpanded {
                 Text("На устройстве активен кастомный backend. Если вход или Telegram работают нестабильно, вернитесь на встроенный production backend.")
                     .font(.footnote)
-                    .foregroundStyle(Color.white.opacity(0.66))
+                    .foregroundStyle(Color.primary.opacity(0.66))
                     .fixedSize(horizontal: false, vertical: true)
 
                 compactActionButton(
-                    title: "Сбросить backend",
+                    title: "Сбросить адрес сервера",
                     systemImage: "arrow.counterclockwise",
                     prominent: false,
                     action: resetBackendConfiguration
@@ -528,10 +465,10 @@ struct AuthView: View {
 
     private var fieldBackground: some View {
         RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .fill(Color.white.opacity(0.10))
+            .fill(Color.primary.opacity(0.10))
             .overlay {
                 RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                    .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
             }
     }
 
@@ -540,9 +477,9 @@ struct AuthView: View {
             Image(systemName: systemImage)
                 .font(.system(size: 18, weight: .semibold))
             Text(title)
-                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .font(.body.weight(.semibold))
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(.primary)
     }
 
     private func primaryButton(
@@ -563,17 +500,16 @@ struct AuthView: View {
                 }
 
                 Text(title)
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.82)
+                    .font(.body.weight(.semibold))
+                    .multilineTextAlignment(.center)
             }
-            .frame(height: 58)
+            .frame(minHeight: 50)
         }
         .buttonStyle(
             LiquidGlassProminentButtonStyle(
                 tint: AppTheme.primary,
                 secondaryTint: AppTheme.coral,
-                height: 58
+                height: 50
             )
         )
         .disabled(!isEnabled)
@@ -612,13 +548,13 @@ struct AuthView: View {
                     action(item)
                 } label: {
                     Text(item[keyPath: title])
-                        .font(.system(size: 18, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white.opacity(item == selected ? 1 : 0.82))
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(Color.primary.opacity(item == selected ? 1 : 0.82))
                         .frame(maxWidth: .infinity)
                         .frame(height: 56)
                         .background(
                             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                                .fill(item == selected ? Color.white.opacity(0.22) : Color.white.opacity(0.06))
+                                .fill(item == selected ? Color.primary.opacity(0.22) : Color.primary.opacity(0.06))
                         )
                 }
                 .buttonStyle(.plain)
@@ -627,7 +563,7 @@ struct AuthView: View {
         .padding(6)
         .background(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color.white.opacity(0.08))
+                .fill(Color.primary.opacity(0.08))
         )
     }
 
@@ -668,64 +604,16 @@ struct AuthView: View {
 
 private struct AuthenticationBackdrop: View {
     var body: some View {
-        ZStack {
-            Color(red: 0.025, green: 0.055, blue: 0.12)
-
-            LinearGradient(
-                colors: [
-                    Color(red: 0.04, green: 0.12, blue: 0.25),
-                    Color(red: 0.025, green: 0.055, blue: 0.12),
-                    Color(red: 0.06, green: 0.08, blue: 0.18)
-                ],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-
-            Circle()
-                .fill(AppTheme.primary.opacity(0.25))
-                .frame(width: 360, height: 360)
-                .blur(radius: 55)
-                .offset(x: 150, y: -300)
-
-            Circle()
-                .fill(AppTheme.aqua.opacity(0.17))
-                .frame(width: 280, height: 280)
-                .blur(radius: 65)
-                .offset(x: -155, y: 240)
-        }
-        .ignoresSafeArea()
+        Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
     }
 }
 
 private struct AuthenticationCardSurface: View {
     let cornerRadius: CGFloat
-    var fill = Color(red: 0.055, green: 0.105, blue: 0.20)
+    var fill = Color(uiColor: .secondarySystemGroupedBackground)
 
     var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-            .fill(fill)
-            .overlay(alignment: .top) {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.10), .clear],
-                            startPoint: .top,
-                            endPoint: .center
-                        )
-                    )
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(
-                            colors: [Color.white.opacity(0.22), AppTheme.aqua.opacity(0.20), Color.white.opacity(0.07)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        ),
-                        lineWidth: 1
-                    )
-            }
-            .shadow(color: .black.opacity(0.28), radius: 20, y: 10)
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).fill(fill)
     }
 }
 
@@ -764,24 +652,24 @@ private struct DemoAccountCard: View {
             Button(action: onSelect) {
                 HStack(spacing: 14) {
                     Circle()
-                        .fill(Color(red: 0.13, green: 0.23, blue: 0.37))
+                        .fill(Color(uiColor: .tertiarySystemFill))
                         .frame(width: 54, height: 54)
                         .overlay {
                             Image(systemName: "person.fill")
                                 .font(.system(size: 22, weight: .semibold))
-                                .foregroundStyle(Color(red: 0.12, green: 0.54, blue: 0.99))
+                                .foregroundStyle(AppTheme.aqua)
                         }
 
                     VStack(alignment: .leading, spacing: 4) {
                         Text(account.displayName)
-                            .font(.system(size: 18, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
+                            .font(.body.weight(.semibold))
+                            .foregroundStyle(.primary)
                         Text(account.contact)
                             .font(.system(size: 16, weight: .medium, design: .rounded))
-                            .foregroundStyle(Color.white.opacity(0.65))
+                            .foregroundStyle(Color.primary.opacity(0.65))
                         Text("Пароль:  \(account.password)")
                             .font(.system(size: 15, weight: .medium, design: .rounded))
-                            .foregroundStyle(Color.white.opacity(0.55))
+                            .foregroundStyle(Color.secondary)
                     }
 
                     Spacer(minLength: 0)
@@ -793,7 +681,7 @@ private struct DemoAccountCard: View {
                 Image(systemName: "arrow.up.left")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 44, height: 44)
                     .liquidGlassCircle(
                         tint: AppTheme.primary,
                         secondaryTint: AppTheme.aqua,

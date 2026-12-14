@@ -53,7 +53,7 @@ export function ChatPanel({
 
   return (
     <section className="messenger-chat flex h-full min-h-0 flex-col">
-      <header className="border-b border-white/8 bg-slate-950/35 px-3 py-3 backdrop-blur-xl sm:px-5">
+      <header className="border-b border-white/8 bg-[#151a22] px-3 py-3 sm:px-5">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <Button
@@ -68,7 +68,7 @@ export function ChatPanel({
             <Avatar
               name={chat.title}
               size="sm"
-              className="h-11 w-11 rounded-[16px] text-[11px] sm:h-12 sm:w-12"
+              className="h-11 w-11 rounded-full text-[11px] sm:h-12 sm:w-12"
             />
             <div className="min-w-0">
               <h2 className="truncate text-[15px] font-semibold text-white sm:text-base">

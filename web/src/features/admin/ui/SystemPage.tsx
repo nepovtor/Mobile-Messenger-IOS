@@ -530,10 +530,6 @@ export function SystemPage() {
 
   return (
     <div className="app-page app-page--admin px-4 py-4 sm:px-6 sm:py-6">
-      <div className="app-grid-fade" />
-      <div className="glass-orb left-[-4rem] top-[4rem] h-44 w-44 bg-cyan-400/20" />
-      <div className="glass-orb right-[10%] top-[10%] h-60 w-60 bg-orange-400/14" />
-
       <div className="relative z-10 mx-auto flex max-w-[1520px] flex-col gap-4">
         <Card className="app-shell overflow-hidden p-4 sm:p-5">
           <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
@@ -543,7 +539,7 @@ export function SystemPage() {
                 Admin Console
               </p>
               <h1 className="mt-3 text-3xl font-semibold text-white sm:text-4xl">
-                Mobile Messenger Admin
+                Backforth Admin
               </h1>
               <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">
                 Separate workspace for backend health, auth configuration,

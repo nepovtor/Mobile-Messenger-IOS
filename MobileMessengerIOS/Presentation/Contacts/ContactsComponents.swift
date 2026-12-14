@@ -29,64 +29,27 @@ struct ContactRow: View, Equatable {
             if isOpening {
                 ProgressView()
             } else {
-                Image(systemName: "message.fill")
+                Image(systemName: "message")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(AppTheme.primary)
                     .frame(width: 38, height: 38)
                     .background(AppTheme.primary.opacity(0.11), in: Circle())
             }
         }
-        .padding(14)
-        .background(rowBackground, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .strokeBorder(rowBorder, lineWidth: 1)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 
     private var avatar: some View {
         Circle()
-            .fill(avatarBackground)
-            .frame(width: 50, height: 50)
+            .fill(Color(uiColor: .tertiarySystemFill))
+            .frame(width: 46, height: 46)
             .overlay {
                 Text(initials)
                     .font(.headline.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.secondary)
             }
-    }
-
-    private var rowBackground: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color(uiColor: .secondarySystemGroupedBackground),
-                Color(uiColor: .secondarySystemGroupedBackground)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
-    private var rowBorder: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color(uiColor: .separator).opacity(0.16),
-                Color(uiColor: .separator).opacity(0.08)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
-    private var avatarBackground: LinearGradient {
-        LinearGradient(
-            colors: [
-                AppTheme.primary,
-                AppTheme.aqua
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
     }
 
     private var initials: String {
@@ -98,7 +61,7 @@ struct ContactRowSkeleton: View {
     var body: some View {
         HStack(spacing: 14) {
             SkeletonView(isActive: true)
-                .frame(width: 50, height: 50)
+                .frame(width: 46, height: 46)
                 .clipShape(Circle())
 
             VStack(alignment: .leading, spacing: 8) {

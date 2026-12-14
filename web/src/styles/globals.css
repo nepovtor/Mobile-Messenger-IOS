@@ -1,391 +1,122 @@
-@import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Sora:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 
 :root {
   color-scheme: dark;
-  font-family: "Sora", sans-serif;
-  background: #07101b;
-  --app-bg: #07101b;
-  --app-surface: rgba(12, 19, 31, 0.78);
-  --app-surface-strong: rgba(10, 16, 27, 0.92);
-  --app-surface-soft: rgba(255, 255, 255, 0.05);
-  --app-border: rgba(255, 255, 255, 0.1);
-  --app-border-strong: rgba(255, 255, 255, 0.16);
-  --app-text: #f8fafc;
-  --app-text-muted: rgba(215, 224, 237, 0.72);
-  --app-shadow: 0 30px 90px rgba(3, 8, 20, 0.48);
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  --app-bg: #10131a;
+  --app-surface: #181d26;
+  --app-border: #2b3441;
+  --app-text: #f2f4f8;
+  --app-muted: #a7b3c4;
   --safe-top: env(safe-area-inset-top, 0px);
-  --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --safe-left: env(safe-area-inset-left, 0px);
+  background: var(--app-bg);
 }
 
-* {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
-
 html,
 body,
 #root {
   margin: 0;
   min-height: 100%;
-  min-height: 100dvh;
 }
-
 body {
   color: var(--app-text);
-  background:
-    radial-gradient(
-      circle at top left,
-      rgba(251, 146, 60, 0.16),
-      transparent 26%
-    ),
-    radial-gradient(
-      circle at top right,
-      rgba(56, 189, 248, 0.15),
-      transparent 24%
-    ),
-    radial-gradient(
-      circle at bottom,
-      rgba(45, 212, 191, 0.12),
-      transparent 32%
-    ),
-    linear-gradient(180deg, #07101b 0%, #091525 52%, #040912 100%);
-  background-attachment: fixed;
+  background: var(--app-bg);
   overflow-x: hidden;
 }
-
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(to right, rgba(255, 255, 255, 0.028) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 1px, transparent 1px);
-  background-size: 40px 40px;
-  -webkit-mask-image: radial-gradient(circle at center, black, transparent 88%);
-  mask-image: radial-gradient(circle at center, black, transparent 88%);
-  opacity: 0.4;
-}
-
 button,
 input,
 textarea {
   font: inherit;
 }
-
 button {
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-
-::selection {
-  background: rgba(251, 146, 60, 0.28);
-  color: white;
+button:disabled {
+  cursor: not-allowed;
 }
-
-a {
-  color: inherit;
+:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 3px;
+}
+::selection {
+  color: white;
+  background: #245691;
 }
 
 .app-page {
   position: relative;
   min-height: 100dvh;
-  overflow: hidden;
 }
-
-.app-page::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: radial-gradient(
-    circle at center,
-    transparent 20%,
-    rgba(4, 9, 18, 0.42) 100%
-  );
-}
-
-.app-page--auth {
-  background:
-    radial-gradient(
-      circle at 14% 14%,
-      rgba(56, 189, 248, 0.14),
-      transparent 25%
-    ),
-    radial-gradient(
-      circle at 84% 12%,
-      rgba(45, 212, 191, 0.12),
-      transparent 28%
-    ),
-    radial-gradient(
-      circle at 50% 100%,
-      rgba(59, 130, 246, 0.08),
-      transparent 34%
-    ),
-    linear-gradient(180deg, #07111b 0%, #08131f 45%, #040912 100%);
-}
-
-.app-page--workspace {
-  background:
-    radial-gradient(
-      circle at 12% 10%,
-      rgba(56, 189, 248, 0.12),
-      transparent 22%
-    ),
-    radial-gradient(
-      circle at 88% 14%,
-      rgba(45, 212, 191, 0.1),
-      transparent 24%
-    ),
-    radial-gradient(
-      circle at 50% 100%,
-      rgba(59, 130, 246, 0.08),
-      transparent 32%
-    ),
-    linear-gradient(180deg, #07111b 0%, #071420 48%, #040912 100%);
-}
-
-.app-page--map {
-  background:
-    radial-gradient(
-      circle at 12% 14%,
-      rgba(45, 212, 191, 0.16),
-      transparent 24%
-    ),
-    radial-gradient(
-      circle at 84% 12%,
-      rgba(56, 189, 248, 0.14),
-      transparent 24%
-    ),
-    linear-gradient(180deg, #07111b 0%, #071724 50%, #030813 100%);
-}
-
-.app-page--admin {
-  background:
-    radial-gradient(
-      circle at 10% 16%,
-      rgba(250, 204, 21, 0.14),
-      transparent 24%
-    ),
-    radial-gradient(
-      circle at 86% 10%,
-      rgba(56, 189, 248, 0.13),
-      transparent 24%
-    ),
-    linear-gradient(180deg, #09111d 0%, #081420 48%, #040812 100%);
-}
-
-.app-page--telegram {
-  background:
-    radial-gradient(
-      circle at 12% 12%,
-      rgba(56, 189, 248, 0.16),
-      transparent 26%
-    ),
-    radial-gradient(
-      circle at 88% 12%,
-      rgba(251, 191, 36, 0.15),
-      transparent 24%
-    ),
-    radial-gradient(
-      circle at 50% 100%,
-      rgba(45, 212, 191, 0.11),
-      transparent 30%
-    ),
-    linear-gradient(180deg, #09111d 0%, #081624 46%, #040912 100%);
-}
-
 .app-mono {
-  font-family: "IBM Plex Mono", monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
-
-.app-grid-fade {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
-  background-size: 32px 32px;
-  -webkit-mask-image: radial-gradient(circle at center, black, transparent 85%);
-  mask-image: radial-gradient(circle at center, black, transparent 85%);
-  opacity: 0.42;
-}
-
 .app-shell {
   position: relative;
-  border: 1px solid var(--app-border);
-  background: linear-gradient(
-    180deg,
-    rgba(15, 23, 38, 0.86),
-    rgba(8, 13, 24, 0.82)
-  );
-  box-shadow: var(--app-shadow);
-  -webkit-backdrop-filter: blur(26px);
-  backdrop-filter: blur(26px);
+  background: var(--app-surface);
 }
-
 .app-workspace-frame {
   height: 100dvh;
-  padding: 0;
 }
-
-.app-workspace-shell {
-  border-radius: 0;
-}
-
 .messenger-sidebar {
-  background:
-    linear-gradient(180deg, rgba(15, 27, 43, 0.78), rgba(6, 13, 24, 0.7)),
-    rgba(7, 16, 28, 0.7);
+  background: #151a22;
 }
-
 .messenger-chat {
-  background:
-    radial-gradient(
-      circle at 80% -10%,
-      rgba(34, 211, 238, 0.09),
-      transparent 34%
-    ),
-    radial-gradient(
-      circle at 0% 105%,
-      rgba(59, 130, 246, 0.09),
-      transparent 34%
-    ),
-    linear-gradient(180deg, rgba(7, 17, 29, 0.92), rgba(5, 12, 21, 0.98));
+  background: var(--app-bg);
 }
-
 .messenger-input {
   padding-bottom: max(0.75rem, var(--safe-bottom));
 }
-
 .mobile-sheet-shadow {
-  box-shadow: 0 -18px 44px rgba(3, 8, 20, 0.22);
+  box-shadow: 0 8px 26px rgb(0 0 0 / 0.32);
 }
-
-@keyframes mobile-screen-enter {
-  from {
-    opacity: 0;
-    transform: translateX(18px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
 .app-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.06);
-  padding: 0.5rem 0.9rem;
-  border-radius: 999px;
-  text-transform: uppercase;
-  letter-spacing: 0.24em;
-  font-size: 0.68rem;
-  color: rgba(241, 245, 249, 0.86);
+  color: var(--app-muted);
+  font-weight: 600;
+  font-size: 0.8125rem;
 }
-
-.glass-orb {
-  position: absolute;
-  border-radius: 999px;
-  filter: blur(54px);
-  opacity: 0.45;
-  pointer-events: none;
-  animation: drift 18s ease-in-out infinite;
-}
-
-.glass-orb:nth-child(2) {
-  animation-delay: -6s;
-}
-
-.glass-orb:nth-child(3) {
-  animation-delay: -11s;
-}
-
-@keyframes drift {
-  0%,
-  100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  33% {
-    transform: translate3d(12px, -20px, 0) scale(1.04);
-  }
-  66% {
-    transform: translate3d(-18px, 14px, 0) scale(0.98);
-  }
-}
-
 ::-webkit-scrollbar {
-  width: 10px;
+  width: 9px;
 }
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
 ::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.24);
+  background: #404b5a;
 }
-
 .leaflet-container {
-  background: linear-gradient(180deg, #0b1321 0%, #0a1727 100%);
-  font-family: "Sora", sans-serif;
+  background: #131923;
+  font: inherit;
 }
-
 .leaflet-popup-content-wrapper,
 .leaflet-popup-tip {
-  background: rgba(8, 13, 24, 0.92);
-  color: white;
-  box-shadow: 0 22px 60px rgba(3, 8, 20, 0.5);
+  background: var(--app-surface);
+  color: var(--app-text);
 }
-
 .leaflet-popup-content {
   margin: 0;
 }
-
 .leaflet-control-zoom a {
-  border-color: rgba(255, 255, 255, 0.12) !important;
-  background: rgba(8, 13, 24, 0.86) !important;
+  background: #181d26 !important;
   color: white !important;
 }
 
-@media (min-width: 640px) {
-  .app-workspace-frame {
-    height: calc(100dvh - 1.5rem);
-  }
-
-  .app-workspace-shell {
-    border-radius: 28px;
-  }
-}
-
 @media (max-width: 767px) {
-  body {
+  .app-page--workspace {
     overscroll-behavior: none;
   }
-
-  .app-page--workspace::after {
-    background: linear-gradient(180deg, transparent 60%, rgba(4, 9, 18, 0.2));
-  }
-
   .mobile-list-screen,
   .mobile-chat-screen {
-    animation: mobile-screen-enter 180ms ease-out;
-  }
-
-  .mobile-list-screen {
     padding-top: var(--safe-top);
-  }
-
-  .mobile-chat-screen {
-    position: relative;
-    z-index: 1;
   }
 }
 

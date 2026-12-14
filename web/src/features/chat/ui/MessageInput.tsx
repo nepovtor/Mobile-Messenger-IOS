@@ -247,13 +247,13 @@ export function MessageInput({
 
   return (
     <form
-      className="messenger-input border-t border-white/8 bg-slate-950/65 px-3 pt-3 backdrop-blur-xl sm:px-5"
+      className="messenger-input border-t border-white/8 bg-[#151a22] px-3 pt-3 sm:px-5"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
-      <div className="flex min-h-[60px] items-end gap-2 rounded-[22px] border border-white/10 bg-white/[0.045] px-2 py-2 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] focus-within:border-cyan-200/35">
+      <div className="flex min-h-[60px] items-end gap-2 rounded-2xl border border-white/10 bg-white/[0.045] px-2 py-2 focus-within:border-cyan-200/35">
         {isRecording ? (
           <div className="flex min-h-11 flex-1 items-center gap-3 px-2">
             <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-400" />
@@ -305,7 +305,7 @@ export function MessageInput({
             <button
               type="button"
               aria-label="Отправить голосовое сообщение"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-400 text-white shadow-[0_10px_22px_rgba(251,113,133,0.2)] transition hover:brightness-110 active:scale-95"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-400 text-white transition-colors hover:brightness-110 active:scale-95"
               onClick={() => finishRecorder(false)}
             >
               <Square className="h-4 w-4 fill-current" />
@@ -332,7 +332,7 @@ export function MessageInput({
               type="submit"
               aria-label="Отправить"
               disabled={!value.trim() || isSending || isUploadingVoice}
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-cyan-300 text-slate-950 shadow-[0_10px_22px_rgba(34,211,238,0.2)] transition hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition-colors hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <SendHorizonal className="h-4 w-4" />
             </button>

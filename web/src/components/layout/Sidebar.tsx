@@ -110,24 +110,19 @@ export function Sidebar({
               src={appIcon}
               alt=""
               aria-hidden="true"
-              className="h-10 w-10 rounded-[14px] shadow-[0_14px_30px_rgba(5,12,24,0.24)]"
+              className="h-10 w-10 rounded-[14px]"
               draggable={false}
             />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-white">
-                Сообщения
-              </p>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                Чаты и контакты
-              </p>
-            </div>
+            <h1 className="truncate text-lg font-semibold text-white">
+              Сообщения
+            </h1>
           </div>
 
           <div className="flex items-center gap-1.5">
             <Link
               to="/map"
               aria-label="Открыть карту"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-2xl text-slate-400 transition hover:bg-white/6 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/6 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70"
             >
               <MapPinned className="h-4.5 w-4.5" />
             </Link>
@@ -136,7 +131,7 @@ export function Sidebar({
               <button
                 type="button"
                 aria-label="Профиль"
-                className="relative rounded-2xl p-0.5 transition hover:bg-white/6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70"
+                className="relative rounded-xl p-0.5 transition hover:bg-white/6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70"
                 onClick={() => {
                   setMenuOpen((value) => !value);
                   setEditingProfile(false);
@@ -145,7 +140,7 @@ export function Sidebar({
                 <Avatar
                   name={user.displayName}
                   size="sm"
-                  className="h-10 w-10 rounded-2xl text-[11px] shadow-none"
+                  className="h-10 w-10 rounded-xl text-[11px] shadow-none"
                 />
                 <span
                   className={clsx(
@@ -156,7 +151,7 @@ export function Sidebar({
               </button>
 
               {isMenuOpen ? (
-                <div className="mobile-sheet-shadow absolute right-0 top-full z-20 mt-2 w-[min(310px,calc(100vw-2rem))] rounded-[20px] border border-white/10 bg-[#0b1420]/96 p-3 shadow-[0_26px_70px_rgba(3,8,20,0.48)] backdrop-blur-2xl">
+                <div className="mobile-sheet-shadow absolute right-0 top-full z-20 mt-2 w-[min(310px,calc(100vw-2rem))] rounded-[20px] border border-white/10 bg-[#181d26] p-3">
                   <div className="flex items-center gap-3 border-b border-white/8 pb-3">
                     <Avatar name={user.displayName} size="md" />
                     <div className="min-w-0">
@@ -251,7 +246,7 @@ export function Sidebar({
                     <div className="space-y-2 pt-3">
                       <button
                         type="button"
-                        className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm text-slate-100 transition hover:bg-white/6"
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-slate-100 transition hover:bg-white/6"
                         onClick={() => setEditingProfile(true)}
                       >
                         <PencilLine className="h-4 w-4" />
@@ -259,7 +254,7 @@ export function Sidebar({
                       </button>
                       <button
                         type="button"
-                        className="flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm text-rose-100 transition hover:bg-rose-500/12"
+                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-rose-100 transition hover:bg-rose-500/12"
                         onClick={onLogout}
                       >
                         <LogOut className="h-4 w-4" />
@@ -281,14 +276,14 @@ export function Sidebar({
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
           <Input
             aria-label="Поиск"
-            className="h-11 rounded-2xl border-white/8 bg-slate-950/70 pl-10 text-[16px] sm:text-sm"
+            className="h-11 rounded-xl border-white/8 bg-slate-950/70 pl-10 text-[16px] sm:text-sm"
             placeholder="Поиск чатов и контактов"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-[18px] border border-white/8 bg-white/3 p-1">
+        <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl border border-white/8 bg-white/3 p-1">
           <button
             type="button"
             aria-pressed={activeTab === "chats"}
@@ -330,7 +325,7 @@ export function Sidebar({
           />
         ) : (
           <div className="space-y-3 px-2 pb-3">
-            <div className="rounded-[18px] border border-white/8 bg-white/3 p-3">
+            <div className="rounded-xl border border-white/8 bg-white/3 p-3">
               <div className="flex gap-2">
                 <Input
                   aria-label="Телефон контакта"
@@ -361,11 +356,11 @@ export function Sidebar({
             {isLoadingContacts ? (
               <div className="space-y-2">
                 {Array.from({ length: 4 }).map((_, index) => (
-                  <Skeleton key={index} className="h-17 rounded-[18px]" />
+                  <Skeleton key={index} className="h-17 rounded-xl" />
                 ))}
               </div>
             ) : filteredContacts.length === 0 ? (
-              <div className="rounded-[18px] border border-dashed border-white/8 bg-white/3 px-4 py-8 text-center text-sm text-slate-400">
+              <div className="rounded-xl border border-dashed border-white/8 bg-white/3 px-4 py-8 text-center text-sm text-slate-400">
                 Нет контактов
               </div>
             ) : (
@@ -373,11 +368,11 @@ export function Sidebar({
                 {filteredContacts.map((contact) => (
                   <div
                     key={contact.id}
-                    className="flex items-center gap-2 rounded-[18px] px-2 py-2 transition hover:bg-white/4"
+                    className="flex items-center gap-2 rounded-xl px-2 py-2 transition hover:bg-white/4"
                   >
                     <button
                       type="button"
-                      className="flex min-w-0 flex-1 items-center gap-3 rounded-2xl px-2 py-1 text-left"
+                      className="flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1 text-left"
                       onClick={() => {
                         void onOpenContact(contact);
                       }}
