@@ -46,7 +46,7 @@ export function LoginPage() {
             draggable={false}
           />
           <div className="text-lg font-semibold tracking-[-0.02em] text-white">
-            Replikto
+            Talkryn
           </div>
         </header>
 

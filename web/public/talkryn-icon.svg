@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <title>Talkryn app icon</title>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#172B58"/><stop offset="1" stop-color="#080F26"/></linearGradient>
+    <linearGradient id="rFace" x2=".8" y2="1"><stop stop-color="#6599FF"/><stop offset=".62" stop-color="#3D61E9"/><stop offset="1" stop-color="#3044BC"/></linearGradient>
+    <linearGradient id="fFace" x2=".8" y2="1"><stop stop-color="#FFFFFF"/><stop offset=".55" stop-color="#D5E4FF"/><stop offset="1" stop-color="#9FB6E9"/></linearGradient>
+    <linearGradient id="rearWall" x2=".95" y2=".6"><stop stop-color="#2B50B7"/><stop offset="1" stop-color="#14257B"/></linearGradient>
+    <linearGradient id="frontWall" x2=".9" y2=".7"><stop stop-color="#9FB5E1"/><stop offset="1" stop-color="#4563A5"/></linearGradient>
+    <linearGradient id="groove" x2=".36" y2="1"><stop stop-color="#142752"/><stop offset="1" stop-color="#2F5093"/></linearGradient>
+    <filter id="shadow" x="-.45" y="-.45" width="1.9" height="1.9"><feGaussianBlur stdDeviation="30"/></filter>
+    <path id="rear" d="M491 420h222c69 0 113 40 113 99v125c0 59-44 97-109 97h-13v75c0 14-13 22-25 13l-111-88h-71c-68 0-109-38-109-97V519c0-59 40-99 103-99z"/>
+    <path id="front" d="M302 192h264c72 0 119 42 119 106v132c0 65-47 107-119 107H414L274 643c-12 9-27 2-27-13V520c-42-17-66-49-66-90V298c0-65 47-106 121-106z"/>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h1024v1024H0z"/>
+  <g fill="#04091C" opacity=".69" filter="url(#shadow)" transform="translate(22 57)">
+    <use xlink:href="#rear"/><use xlink:href="#front"/>
+  </g>
+  <use xlink:href="#rear" transform="translate(31 40)" fill="url(#rearWall)" stroke="#213887" stroke-width="14" stroke-linejoin="round"/>
+  <use xlink:href="#rear" transform="translate(16 21)" fill="url(#rearWall)" stroke="url(#rearWall)" stroke-width="16" stroke-linejoin="round"/>
+  <use xlink:href="#rear" fill="url(#rFace)" stroke="#7BA4FF" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M637 575h65q16 0 16 16t-16 16h-65q-16 0-16-16t16-16z" fill="#243E9B" opacity=".72"/>
+  <use xlink:href="#front" transform="translate(33 42)" fill="url(#frontWall)" stroke="#4E6AA6" stroke-width="14" stroke-linejoin="round"/>
+  <use xlink:href="#front" transform="translate(16 22)" fill="url(#frontWall)" stroke="url(#frontWall)" stroke-width="16" stroke-linejoin="round"/>
+  <use xlink:href="#front" fill="url(#fFace)" stroke="#F0F6FF" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M332 329h201a21 21 0 0 1 0 42H332a21 21 0 0 1 0-42zM331 403h131a18 18 0 0 1 0 36H331a18 18 0 0 1 0-36z" fill="url(#groove)"/>
+  <path d="M337 372h192M334 440h125" stroke="#E9F1FF" stroke-width="5" stroke-linecap="round" opacity=".85"/>
+</svg>

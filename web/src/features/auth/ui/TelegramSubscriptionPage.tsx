@@ -163,7 +163,7 @@ export function TelegramSubscriptionPage() {
             <div className="flex flex-wrap gap-2">
               <Badge tone="success">Telegram Mini App</Badge>
               <Badge tone="warning">Access tiers</Badge>
-              <Badge tone="neutral">Replikto Plus</Badge>
+              <Badge tone="neutral">Talkryn Plus</Badge>
             </div>
 
             <div className="space-y-3">
