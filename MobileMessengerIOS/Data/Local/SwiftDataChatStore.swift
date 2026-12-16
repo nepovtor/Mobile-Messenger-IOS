@@ -112,17 +112,15 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     public func replaceMessage(localID: UUID, in chatID: UUID, with message: Message) async throws {
-        var record = chats[chatID] ?? ChatRecord(
-            id: chatID,
-            title: "Диалог",
-            lastMessagePreview: nil,
-            lastActivity: message.createdAt,
-            unreadCount: 0,
-            typingParticipants: [],
-            participantNames: [],
-            participantCount: 1,
-            messages: []
-        )
+        // An acknowledgement may complete after a deleted chat or session reset.
+        // Never recreate a conversation from an acknowledgement to a discarded send.
+        guard message.id.chatID == chatID,
+              var record = chats[chatID],
+              record.messages.contains(where: {
+                  $0.localID == localID && $0.authorID == message.authorID
+              }) else {
+            return
+        }
         record.replace(localID: localID, with: message)
         chats[chatID] = record
         try persistImmediately()

@@ -284,8 +284,11 @@ final class SequencedRealtimeServiceStub: ChatRealtimeService, @unchecked Sendab
     func replaceNextSuccess(with message: Message) {
         lock.lock()
         defer { lock.unlock() }
-        if outcomes.count > 1 {
-            outcomes[1] = .success(message)
+        if let index = outcomes.firstIndex(where: {
+            if case .success = $0 { return true }
+            return false
+        }) {
+            outcomes[index] = .success(message)
         } else {
             outcomes.append(.success(message))
         }
@@ -597,6 +600,7 @@ actor AuthServiceSpy: AuthNetworking {
 
 final class InMemoryTokenStore: TokenStore {
     private var token: String?
+    private var refreshToken: String?
 
     func store(token: String) {
         self.token = token
@@ -606,8 +610,17 @@ final class InMemoryTokenStore: TokenStore {
         token
     }
 
+    func store(refreshToken: String) {
+        self.refreshToken = refreshToken
+    }
+
+    func retrieveRefreshToken() -> String? {
+        refreshToken
+    }
+
     func clear() {
         token = nil
+        refreshToken = nil
     }
 }
 

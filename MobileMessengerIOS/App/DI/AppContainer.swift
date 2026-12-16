@@ -33,7 +33,13 @@ public final class AppContainer: ObservableObject {
     private lazy var authTokenProvider: @Sendable () async -> String? = { [weak self] in
         await self?.validAuthToken()
     }
-    private var refreshTask: Task<AuthVerifyResponse, Error>?
+    private struct RefreshRequest {
+        let id = UUID()
+        let generation: UUID
+        let task: Task<AuthVerifyResponse, Error>
+    }
+
+    private var refreshRequest: RefreshRequest?
     private let chatStore: ChatLocalStore
     private var chatRepository: ChatRepository!
     private var chatService: ChatNetworking!
@@ -427,28 +433,41 @@ public final class AppContainer: ObservableObject {
             return nil
         }
 
-        let task: Task<AuthVerifyResponse, Error>
-        if let refreshTask {
-            task = refreshTask
+        let generation = sessionStore.authenticationGeneration
+        let request: RefreshRequest
+        if let refreshRequest, refreshRequest.generation == generation {
+            request = refreshRequest
         } else {
+            refreshRequest?.task.cancel()
             let service = RESTAuthService(baseURL: configService.restBaseURL)
-            let newTask = Task {
+            let task = Task {
                 try await service.refresh(refreshToken: refreshToken)
             }
-            refreshTask = newTask
-            task = newTask
+            request = RefreshRequest(generation: generation, task: task)
+            refreshRequest = request
         }
 
         do {
-            let response = try await task.value
-            refreshTask = nil
-            sessionStore.updateCredentials(
+            let response = try await request.task.value
+            guard generation == sessionStore.authenticationGeneration else { return nil }
+            guard refreshRequest?.id == request.id else { return sessionStore.authToken }
+            refreshRequest = nil
+            guard sessionStore.updateCredentials(
                 accessToken: response.token,
-                refreshToken: response.refreshToken
-            )
+                refreshToken: response.refreshToken,
+                authenticatedUserID: response.userID,
+                generation: generation
+            ) else {
+                sessionCoordinator.handleUnauthorized()
+                return nil
+            }
             return response.token
         } catch {
-            refreshTask = nil
+            // A request from a previous login must neither return its credentials
+            // nor sign out a newly authenticated account when it completes.
+            guard generation == sessionStore.authenticationGeneration else { return nil }
+            guard refreshRequest?.id == request.id else { return sessionStore.authToken }
+            refreshRequest = nil
             if let expiration = Self.jwtExpiration(accessToken),
                expiration > Date() {
                 return accessToken

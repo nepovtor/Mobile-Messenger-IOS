@@ -7,6 +7,7 @@ public final class DefaultChatRepository: ChatRepository {
     private let analytics: AnalyticsService
     private let reachability: ReachabilityService
     private let fileManager: FileManager
+    private let pendingMediaDirectory: URL
     private let pendingSendCoordinator = PendingSendCoordinator()
     private let activeChatSubscriptions = ActiveChatSubscriptionRegistry()
     private let chatSyncCoordinator = ChatSyncCoordinator()
@@ -20,7 +21,8 @@ public final class DefaultChatRepository: ChatRepository {
         realtime: ChatRealtimeService,
         analytics: AnalyticsService,
         reachability: ReachabilityService,
-        fileManager: FileManager = .default
+        fileManager: FileManager = .default,
+        pendingMediaDirectory: URL? = nil
     ) {
         self.store = store
         self.remote = remote
@@ -28,6 +30,10 @@ public final class DefaultChatRepository: ChatRepository {
         self.analytics = analytics
         self.reachability = reachability
         self.fileManager = fileManager
+        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
+        self.pendingMediaDirectory = pendingMediaDirectory
+            ?? appSupport.appendingPathComponent("MobileMessengerIOS", isDirectory: true)
 
         reachabilityTask = Task { [weak self] in
             await self?.observeReachability()
@@ -270,6 +276,17 @@ public final class DefaultChatRepository: ChatRepository {
         } catch {
             analytics.track(error: error, context: "reset_local_state")
         }
+        // These files have their own lifetime; resetting the message index does not
+        // remove them. Clean both app-owned queues even if resetting metadata failed.
+        for directory in [pendingImagesDirectory(), pendingAudioDirectory()] {
+            do {
+                try fileManager.removeItem(at: directory)
+            } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                continue
+            } catch {
+                analytics.track(error: error, context: "reset_pending_media")
+            }
+        }
     }
 
     public func markMessage(_ messageID: UUID, in chatID: UUID, with status: MessageStatus) async throws {
@@ -453,9 +470,7 @@ public final class DefaultChatRepository: ChatRepository {
     }
 
     private func pendingImagesDirectory() -> URL {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ??
-        URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        return appSupport.appendingPathComponent("MobileMessengerIOS/pending-images", isDirectory: true)
+        pendingMediaDirectory.appendingPathComponent("pending-images", isDirectory: true)
     }
 
     private func savePendingAudio(data: Data, localID: UUID) throws -> URL {
@@ -471,9 +486,7 @@ public final class DefaultChatRepository: ChatRepository {
     }
 
     private func pendingAudioDirectory() -> URL {
-        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ??
-        URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-        return appSupport.appendingPathComponent("MobileMessengerIOS/pending-audio", isDirectory: true)
+        pendingMediaDirectory.appendingPathComponent("pending-audio", isDirectory: true)
     }
 }
 

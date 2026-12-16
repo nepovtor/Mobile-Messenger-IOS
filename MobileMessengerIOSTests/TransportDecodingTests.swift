@@ -316,6 +316,63 @@ final class TransportDecodingTests: XCTestCase {
         XCTAssertNil(sessionStore.authToken)
     }
 
+    @MainActor
+    func testCredentialRotationIsBoundToCurrentLogin() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let tokens = InMemoryTokenStore()
+        let session = SessionStore(tokenStore: tokens, defaults: defaults)
+        let first = UUID()
+        let second = UUID()
+        session.authenticate(with: "first", refreshToken: "first-refresh", userID: first, displayName: "First")
+        let firstGeneration = session.authenticationGeneration
+        XCTAssertEqual(session.authRefreshToken, "first-refresh")
+
+        session.authenticate(with: "second", userID: second, displayName: "Second")
+        let secondGeneration = session.authenticationGeneration
+        XCTAssertNotEqual(firstGeneration, secondGeneration)
+        XCTAssertNil(session.authRefreshToken)
+        XCTAssertFalse(
+            session.updateCredentials(
+                accessToken: "old-access",
+                refreshToken: "old-refresh",
+                authenticatedUserID: first,
+                generation: firstGeneration
+            )
+        )
+        XCTAssertFalse(
+            session.updateCredentials(
+                accessToken: "wrong-identity",
+                refreshToken: nil,
+                authenticatedUserID: first,
+                generation: secondGeneration
+            )
+        )
+        XCTAssertEqual(session.authToken, "second")
+        XCTAssertTrue(
+            session.updateCredentials(
+                accessToken: "rotated",
+                refreshToken: "rotated-refresh",
+                authenticatedUserID: second,
+                generation: secondGeneration
+            )
+        )
+        XCTAssertEqual(session.authToken, "rotated")
+        XCTAssertEqual(session.authRefreshToken, "rotated-refresh")
+
+        session.logout()
+        session.authenticate(with: "new-login", userID: second, displayName: "Second")
+        XCTAssertFalse(
+            session.updateCredentials(
+                accessToken: "old-login",
+                refreshToken: "old-refresh",
+                authenticatedUserID: second,
+                generation: secondGeneration
+            )
+        )
+        XCTAssertEqual(session.authToken, "new-login")
+        XCTAssertNil(session.authRefreshToken)
+    }
+
     func testServerChatDecodesProductionDTOFields() throws {
         let chatID = try XCTUnwrap(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEE01"))
         let payload = """

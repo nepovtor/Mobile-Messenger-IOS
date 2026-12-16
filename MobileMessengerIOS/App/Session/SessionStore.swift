@@ -19,6 +19,8 @@ public final class SessionStore: ObservableObject {
     }
 
     @Published public private(set) var state: State
+    // Changes on explicit login/logout, not on token rotation or profile edits.
+    private(set) var authenticationGeneration = UUID()
     private let tokenStore: TokenStore
     private let defaults: UserDefaults
 
@@ -44,6 +46,11 @@ public final class SessionStore: ObservableObject {
         userID: UUID,
         displayName: String
     ) {
+        authenticationGeneration = UUID()
+        // A fresh login without a refresh token must never inherit one.
+        if refreshToken == nil {
+            tokenStore.clear()
+        }
         tokenStore.store(token: token)
         if let refreshToken {
             tokenStore.store(refreshToken: refreshToken)
@@ -55,6 +62,7 @@ public final class SessionStore: ObservableObject {
     }
 
     public func logout() {
+        authenticationGeneration = UUID()
         tokenStore.clear()
         defaults.removeObject(forKey: Constants.userIDKey)
         defaults.removeObject(forKey: Constants.displayNameKey)
@@ -91,9 +99,17 @@ public final class SessionStore: ObservableObject {
         tokenStore.retrieveRefreshToken()
     }
 
-    public func updateCredentials(accessToken: String, refreshToken: String?) {
-        guard case let .authenticated(_, userID, displayName) = state else {
-            return
+    @discardableResult
+    func updateCredentials(
+        accessToken: String,
+        refreshToken: String?,
+        authenticatedUserID: UUID,
+        generation: UUID
+    ) -> Bool {
+        guard generation == authenticationGeneration,
+              case let .authenticated(_, userID, displayName) = state,
+              userID == authenticatedUserID else {
+            return false
         }
         tokenStore.store(token: accessToken)
         if let refreshToken {
@@ -104,6 +120,7 @@ public final class SessionStore: ObservableObject {
             userID: userID,
             displayName: displayName
         )
+        return true
     }
 
     private func updateCurrentUser(userID: UUID, displayName: String) {

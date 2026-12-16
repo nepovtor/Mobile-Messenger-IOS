@@ -240,6 +240,85 @@ final class ChatStorageAndRepositoryTests: XCTestCase {
         XCTAssertEqual(restoredMessages.first?.status, .sending)
     }
 
+    func testRepositoryResetRemovesPendingMediaAndPreservesOtherFiles() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = SwiftDataChatStore(storageURL: directory.appendingPathComponent("chat-store.json"))
+        let repository = DefaultChatRepository(
+            store: store,
+            remote: ChatNetworkingStub(),
+            realtime: RealtimeServiceStub(),
+            analytics: AnalyticsServiceSpy(),
+            reachability: ReachabilityServiceStub(isReachable: false),
+            pendingMediaDirectory: directory
+        )
+
+        let chatID = UUID()
+        let image = try await repository.sendImageMessage(
+            chatID: chatID, imageData: Data([1]), caption: nil, localID: nil
+        )
+        let audio = try await repository.sendAudioMessage(
+            chatID: chatID, audioData: Data([2]), localID: nil
+        )
+        let photoURL = try XCTUnwrap(image.attachments.first?.localPath)
+        let audioURL = try XCTUnwrap(audio.attachments.first?.localPath)
+        let unrelatedFile = directory.appendingPathComponent("unrelated.txt")
+        try Data([3]).write(to: unrelatedFile)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: photoURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: audioURL.path))
+
+        await repository.resetLocalState()
+        await repository.resetLocalState() // An empty outbox is also a valid reset.
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: photoURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: audioURL.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: unrelatedFile.path))
+        let messages = try await store.loadMessages(for: chatID, limit: 10, before: nil)
+        XCTAssertTrue(messages.isEmpty)
+    }
+
+    func testLateAcknowledgementsCannotRestoreResetCache() async throws {
+        let url = temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = SwiftDataChatStore(storageURL: url)
+        let chatID = UUID()
+        let localID = UUID()
+        let authorID = SessionStore.Constants.currentUserID
+        let pending = Message(
+            id: .init(chatID: chatID, messageID: UUID()),
+            localID: localID,
+            authorID: authorID,
+            authorName: "Вы",
+            text: "Pending",
+            createdAt: Date(timeIntervalSince1970: 1_750_000_000),
+            status: .sending
+        )
+        let acknowledgement = Message(
+            id: .init(chatID: chatID, messageID: UUID()),
+            localID: localID,
+            authorID: authorID,
+            authorName: "Вы",
+            text: pending.text,
+            createdAt: pending.createdAt,
+            status: .sent
+        )
+        try await store.upsert(messages: [pending], for: chatID)
+        try await store.replaceMessage(localID: localID, in: chatID, with: acknowledgement)
+        let completed = try await store.loadMessages(for: chatID, limit: 10, before: nil)
+        XCTAssertEqual(completed, [acknowledgement])
+
+        try await store.reset()
+        try await store.replaceMessage(localID: localID, in: chatID, with: acknowledgement)
+        let resetChats = try await store.fetchChats(searchQuery: nil)
+        XCTAssertTrue(resetChats.isEmpty)
+
+        try await store.ensureChatExists(id: chatID, title: "Another session")
+        try await store.replaceMessage(localID: localID, in: chatID, with: acknowledgement)
+        let messages = try await store.loadMessages(for: chatID, limit: 10, before: nil)
+        XCTAssertTrue(messages.isEmpty)
+    }
+
     func testFailedSendChangesMessageStateToFailed() async throws {
         let store = SwiftDataChatStore(storageURL: temporaryStoreURL())
         let realtime = RealtimeServiceStub(sendError: AppError.network(description: "ws down"))
