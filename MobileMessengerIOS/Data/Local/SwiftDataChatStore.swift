@@ -82,14 +82,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
             title: "Диалог",
             lastActivity: messages[0].createdAt
         )
-        let requiresImmediatePersistence = messages.contains { message in
-            Self.isPending(message.status) ||
-            record.messages.contains(where: {
-                ($0.id == message.id || $0.localID == message.localID) &&
-                Self.isPending($0.status)
-            })
-        }
-        record.upsert(messages: messages)
+        let requiresImmediatePersistence = record.upsert(messages: messages)
         chats[chatID] = record
 
         if requiresImmediatePersistence {
@@ -333,6 +326,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     private func broadcastChats() {
+        guard !chatStreams.isEmpty else { return }
         let snapshot = currentChats()
         chatStreams.values.forEach { continuation in
             continuation.yield(snapshot)
@@ -439,14 +433,28 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
             refreshDerivedFields(messagesAreSorted: true)
         }
 
-        mutating func upsert(messages newMessages: [Message]) {
-            var indexByMessageID: [Message.Identifier: Int] = [:]
-            var indexByLocalID: [UUID: Int] = [:]
+        /// Returns whether this batch changes the pending outbox and must be saved immediately.
+        mutating func upsert(messages newMessages: [Message]) -> Bool {
+            let capacity = messages.count + newMessages.count
+            var indexByMessageID = Dictionary<Message.Identifier, Int>(minimumCapacity: capacity)
+            var indexByLocalID = Dictionary<UUID, Int>(minimumCapacity: capacity)
+            var pendingMessageIDs = Set<Message.Identifier>()
+            var pendingLocalIDs = Set<UUID>()
             for (index, message) in messages.enumerated() {
                 indexByMessageID[message.id] = index
                 indexByLocalID[message.localID] = index
+                if SwiftDataChatStore.isPending(message.status) {
+                    pendingMessageIDs.insert(message.id)
+                    pendingLocalIDs.insert(message.localID)
+                }
             }
 
+            // Preserve the pre-merge identities: acknowledgements can change either ID.
+            let requiresImmediatePersistence = newMessages.contains { message in
+                SwiftDataChatStore.isPending(message.status) ||
+                    pendingMessageIDs.contains(message.id) ||
+                    pendingLocalIDs.contains(message.localID)
+            }
             for message in newMessages {
                 let index = indexByMessageID[message.id] ?? indexByLocalID[message.localID]
                 if let index {
@@ -466,6 +474,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
 
             messages.sort(by: SwiftDataChatStore.sortMessages)
             refreshDerivedFields(messagesAreSorted: true)
+            return requiresImmediatePersistence
         }
 
         mutating func replace(localID: UUID, with message: Message) {
@@ -484,7 +493,11 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
                 lastActivity = lastMessage.createdAt
                 lastMessagePreview = Self.preview(for: lastMessage)
             }
-            unreadCount = messages.filter { !$0.isOutgoing && $0.status != .read }.count
+            unreadCount = messages.reduce(into: 0) { count, message in
+                if !message.isOutgoing && message.status != .read {
+                    count += 1
+                }
+            }
         }
 
         mutating func normalize() {

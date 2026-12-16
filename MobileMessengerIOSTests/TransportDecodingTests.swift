@@ -369,6 +369,20 @@ final class TransportDecodingTests: XCTestCase {
         XCTAssertEqual(message.createdAt, expectedDate)
     }
 
+    func testSharedDecoderHandlesMixedTimestampsAndRecoversAfterInvalidInput() throws {
+        let decoder = JSONDecoder.mobileMessengerISO8601()
+        let mixed = Data(#"["2026-04-24T12:34:56Z","2026-04-24T15:34:56.789+03:00"]"#.utf8)
+        let dates = try decoder.decode([Date].self, from: mixed)
+        XCTAssertEqual(dates.count, 2)
+        XCTAssertEqual(dates[1].timeIntervalSince(dates[0]), 0.789, accuracy: 0.00001)
+        XCTAssertThrowsError(try decoder.decode(Date.self, from: Data(#""invalid""#.utf8))) { error in
+            guard case DecodingError.dataCorrupted = error else {
+                return XCTFail("Expected a corrupted date, got \(error)")
+            }
+        }
+        XCTAssertEqual(try decoder.decode([Date].self, from: mixed), dates)
+    }
+
     func testSharedDecoderSupportsISO8601WithoutFractionalSeconds() throws {
         struct Payload: Decodable {
             let createdAt: Date

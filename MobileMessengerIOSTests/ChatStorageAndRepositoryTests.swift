@@ -3,6 +3,71 @@ import XCTest
 
 @MainActor
 final class ChatStorageAndRepositoryTests: XCTestCase {
+    func testBatchPersistsPendingAndAcknowledgementByEitherIDImmediately() async throws {
+        for matchByLocalID in [true, false] {
+            let url = temporaryStoreURL()
+            defer { try? FileManager.default.removeItem(at: url) }
+            let store = SwiftDataChatStore(storageURL: url)
+            let chatID = UUID()
+            let pending = Message(
+                id: .init(chatID: chatID, messageID: UUID()),
+                localID: UUID(),
+                authorID: SessionStore.Constants.currentUserID,
+                authorName: "Вы",
+                text: "В очереди",
+                createdAt: Date(timeIntervalSince1970: 1_750_000_000),
+                status: matchByLocalID ? .sending : .failed
+            )
+            try await store.upsert(messages: [pending], for: chatID)
+            let queued = try await SwiftDataChatStore(storageURL: url)
+                .loadMessages(for: chatID, limit: 10, before: nil)
+            XCTAssertEqual(queued, [pending])
+
+            let confirmed = Message(
+                id: .init(chatID: chatID, messageID: matchByLocalID ? UUID() : pending.id.messageID),
+                localID: matchByLocalID ? pending.localID : UUID(),
+                authorID: pending.authorID,
+                authorName: pending.authorName,
+                text: "Принято",
+                createdAt: pending.createdAt.addingTimeInterval(1),
+                status: .sent
+            )
+            try await store.upsert(messages: [confirmed], for: chatID)
+            let restored = try await SwiftDataChatStore(storageURL: url)
+                .loadMessages(for: chatID, limit: 10, before: nil)
+            XCTAssertEqual(restored, [confirmed])
+        }
+    }
+
+    func testBatchMergePreservesOrderingUnreadCountAndLastWriteWins() async throws {
+        let url = temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = SwiftDataChatStore(storageURL: url)
+        let chatID = UUID()
+        let authorID = UUID()
+        func incoming(_ text: String, at second: TimeInterval) -> Message {
+            Message(
+                id: .init(chatID: chatID, messageID: UUID()),
+                localID: UUID(),
+                authorID: authorID,
+                authorName: "Анна",
+                text: text,
+                createdAt: Date(timeIntervalSince1970: second),
+                status: .delivered
+            )
+        }
+        let old = incoming("Раньше", at: 1)
+        let recent = incoming("Новое", at: 2)
+        let read = old.updatingStatus(.read)
+        try await store.upsert(messages: [recent, old, read], for: chatID)
+        let messages = try await store.loadMessages(for: chatID, limit: 10, before: nil)
+        let chat = try await store.fetchChats(searchQuery: nil).first
+        XCTAssertEqual(messages, [read, recent])
+        XCTAssertEqual(chat?.unreadCount, 1)
+        XCTAssertEqual(chat?.lastMessagePreview, recent.text)
+        XCTAssertEqual(chat?.lastActivity, recent.createdAt)
+    }
+
     func testDuplicateMessageIsIgnored() async throws {
         let store = SwiftDataChatStore(storageURL: temporaryStoreURL())
         let chatID = UUID()

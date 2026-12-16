@@ -394,6 +394,7 @@ private struct CreateGroupChatSheet: View {
 
                     Section("Название") {
                         TextField("Например, Команда iOS", text: $title)
+                            .accessibilityLabel("Название группы")
                             .textInputAutocapitalization(.words)
                     }
 
@@ -435,15 +436,15 @@ private struct CreateGroupChatSheet: View {
                                 .padding(.vertical, 6)
                         } else {
                             ForEach(filteredContacts) { contact in
+                                let isSelected = selectedContactIDs.contains(contact.userID)
                                 Button {
                                     toggleSelection(for: contact)
                                 } label: {
-                                    GroupContactRow(
-                                        contact: contact,
-                                        isSelected: selectedContactIDs.contains(contact.userID)
-                                    )
+                                    GroupContactRow(contact: contact, isSelected: isSelected)
                                 }
                                 .buttonStyle(.plain)
+                                .accessibilityLabel(Text(verbatim: contact.groupSelectionLabel))
+                                .accessibilityAddTraits(isSelected ? .isSelected : [])
                             }
                         }
                     } header: {
@@ -486,20 +487,35 @@ private struct CreateGroupChatSheet: View {
     }
 }
 
+private extension ContactDTO {
+    var groupSelectionLabel: String {
+        let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let number = contact.trimmingCharacters(in: .whitespacesAndNewlines)
+        if name.isEmpty { return number }
+        if number.isEmpty || name == number { return name }
+        return "\(name), \(number)"
+    }
+}
+
 private struct GroupContactRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let contact: ContactDTO
     let isSelected: Bool
 
     var body: some View {
         HStack(spacing: 14) {
-            Circle()
-                .fill(AppTheme.primary.opacity(isSelected ? 0.22 : 0.12))
-                .frame(width: 44, height: 44)
-                .overlay(
-                    Text(initials)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppTheme.primary.opacity(0.9))
-                )
+            if !dynamicTypeSize.isAccessibilitySize {
+                Circle()
+                    .fill(AppTheme.primary.opacity(isSelected ? 0.22 : 0.12))
+                    .frame(width: 44, height: 44)
+                    .overlay(
+                        Text(initials)
+                            .font(.subheadline.weight(.semibold))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .foregroundStyle(AppTheme.primary.opacity(0.9))
+                    )
+            }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(contact.displayName)
@@ -509,13 +525,14 @@ private struct GroupContactRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
 
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
                 .foregroundStyle(isSelected ? .blue : .secondary)
         }
+        .frame(minHeight: 44)
         .contentShape(Rectangle())
     }
 
@@ -533,19 +550,23 @@ private struct SelectedContactChip: View {
     let onRemove: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             Text(contact.displayName)
                 .font(.footnote.weight(.medium))
                 .lineLimit(1)
+                .accessibilityHidden(true)
 
             Button(action: onRemove) {
                 Image(systemName: "xmark.circle.fill")
                     .foregroundStyle(.secondary)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Убрать из выбранных: \(contact.groupSelectionLabel)")
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
         .liquidGlassCapsule(
             tint: AppTheme.primary,
             secondaryTint: AppTheme.aqua,
