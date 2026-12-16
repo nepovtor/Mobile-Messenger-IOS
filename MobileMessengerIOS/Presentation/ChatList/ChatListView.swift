@@ -26,12 +26,22 @@ struct ChatListView: View {
                 List {
                     if viewModel.isLoading {
                         Section {
-                            ForEach(0..<5, id: \.self) { _ in
+                            ForEach(0..<5, id: \.self) { index in
                                 ChatRowSkeleton()
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel("Загрузка списка чатов")
+                                    .accessibilityHidden(index != 0)
                                     .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
                                     .listRowBackground(Color.clear)
                                     .listRowSeparator(.hidden)
                             }
+                        }
+                    } else if viewModel.chats.isEmpty {
+                        Section {
+                            emptyState
+                                .padding(.vertical, 16)
+                                .listRowBackground(Color.clear)
+                                .listRowSeparator(.hidden)
                         }
                     } else {
                         Section {
@@ -70,6 +80,7 @@ struct ChatListView: View {
                         Button(action: { isShowingCreateSheet = true }) {
                             Label("Новая группа", systemImage: "square.and.pencil")
                         }
+                        .accessibilityIdentifier("newGroupToolbarButton")
                     }
                 }
                 .sheet(isPresented: $isShowingCreateSheet) {
@@ -84,7 +95,7 @@ struct ChatListView: View {
                     }
                 }
                 .overlay(alignment: .top) {
-                    if viewModel.isShowingError {
+                    if viewModel.isShowingError && !viewModel.chats.isEmpty {
                         BannerView(message: viewModel.errorMessage)
                             .transition(.move(edge: .top).combined(with: .opacity))
                             .padding(.horizontal, 16)
@@ -129,6 +140,51 @@ struct ChatListView: View {
         }
     }
 
+    @ViewBuilder
+    private var emptyState: some View {
+        if viewModel.isShowingError {
+            ContentUnavailableView {
+                Label("Не удалось загрузить чаты", systemImage: "exclamationmark.bubble")
+            } description: {
+                Text(viewModel.errorMessage)
+            } actions: {
+                Button("Повторить") {
+                    Task { await viewModel.refresh() }
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("retryChatsButton")
+            }
+            .accessibilityIdentifier("chatListLoadError")
+        } else if !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            ContentUnavailableView {
+                Label("Ничего не найдено", systemImage: "magnifyingglass")
+            } description: {
+                Text("Попробуйте другое имя или слово из сообщения.")
+            } actions: {
+                Button("Очистить поиск") {
+                    viewModel.searchQuery = ""
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("clearChatSearchButton")
+            }
+            .accessibilityIdentifier("chatListSearchEmpty")
+        } else {
+            ContentUnavailableView {
+                Label("Пока нет чатов", systemImage: "bubble.left.and.bubble.right")
+            } description: {
+                Text("Начните личный чат из раздела «Контакты» или соберите группу.")
+            } actions: {
+                Button("Создать группу") {
+                    isShowingCreateSheet = true
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(AppTheme.primary)
+                .accessibilityIdentifier("createFirstGroupButton")
+            }
+            .accessibilityIdentifier("chatListEmpty")
+        }
+    }
+
     private func openPendingPushChatIfPossible() {
         guard let chatID = container.pendingPushChatID,
               let chat = viewModel.chats.first(where: { $0.id == chatID }) else {
@@ -142,81 +198,138 @@ struct ChatListView: View {
 
 private struct ChatRowView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @EnvironmentObject private var container: AppContainer
 
     let chat: ChatListItem
 
     var body: some View {
-        HStack(spacing: 14) {
-            avatar
+        HStack(alignment: .top, spacing: 12) {
+            if !dynamicTypeSize.isAccessibilitySize {
+                avatar
+                    .accessibilityHidden(true)
+            }
 
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(chat.title)
-                        .font(.headline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-
-                    if chat.isGroup {
-                        Text("Группа")
-                            .font(.caption.weight(.semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(Capsule().fill(groupBadgeBackgroundColor))
-                            .foregroundStyle(groupBadgeTextColor)
-                    }
-
-                    Spacer(minLength: 8)
-
-                    Text(chat.relativeDateString)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                }
+            VStack(alignment: .leading, spacing: 5) {
+                header
 
                 if let participants = chat.participantsSummary {
-                    Text(participants)
+                    Text("Группа · \(participants)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                 }
 
-                if !chat.typingParticipants.isEmpty {
-                    Text("Печатает: \(chat.typingParticipants.joined(separator: ", "))")
-                        .font(.subheadline)
-                        .foregroundStyle(AppTheme.primary.opacity(0.9))
-                        .lineLimit(2)
-                } else if let preview = chat.lastMessagePreview, !preview.isEmpty {
-                    Text(preview)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 6) {
+                        preview
+                        unreadBadge
+                    }
                 } else {
-                    Text(chat.isGroup ? "Групповой чат готов к общению" : "Напишите первое сообщение")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        preview
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        unreadBadge
+                    }
                 }
             }
-
-            if chat.unreadCount > 0 {
-                Text("\(chat.unreadCount)")
-                    .font(.footnote.bold())
-                    .foregroundColor(.white)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Capsule().fill(AppTheme.primary))
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
-        )
+        .padding(14)
+        .background(cardBackground, in: cardShape)
         .overlay {
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(Color(uiColor: .separator).opacity(0.16), lineWidth: 1)
+            cardShape.strokeBorder(cardBorder, lineWidth: 1)
         }
-        .shadow(color: Color.black.opacity(colorScheme == .dark ? 0.10 : 0.04), radius: 8, y: 3)
+        .contentShape(cardShape)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var header: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            stackedHeader
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    title.fixedSize(horizontal: true, vertical: false)
+                    Spacer(minLength: 0)
+                    timestamp.fixedSize(horizontal: true, vertical: false)
+                }
+                stackedHeader
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var stackedHeader: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            title
+            timestamp
+        }
+    }
+
+    private var title: some View {
+        Text(chat.title)
+            .font(.headline.weight(chat.unreadCount > 0 ? .bold : .semibold))
+            .foregroundStyle(.primary)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+    }
+
+    private var timestamp: some View {
+        Text(chat.relativeDateString)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+
+    private var preview: some View {
+        let isTyping = !chat.typingParticipants.isEmpty
+        let text: String
+        if isTyping {
+            text = "Печатает: \(chat.typingParticipants.joined(separator: ", "))"
+        } else if let lastMessage = chat.lastMessagePreview, !lastMessage.isEmpty {
+            text = lastMessage
+        } else {
+            text = chat.isGroup ? "Групповой чат готов к общению" : "Напишите первое сообщение"
+        }
+
+        return Text(text)
+            .font(.subheadline)
+            .foregroundStyle(isTyping && !isHighContrastDarkActive ? AppTheme.primary : Color.secondary)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
+    }
+
+    @ViewBuilder
+    private var unreadBadge: some View {
+        if chat.unreadCount > 0 {
+            Text(chat.unreadCount > 99 ? "99+" : chat.unreadCount.formatted())
+                .font(.caption.weight(.bold).monospacedDigit())
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(AppTheme.primary, in: Capsule())
+                .fixedSize()
+                .accessibilityLabel("Непрочитанных: \(chat.unreadCount)")
+        }
+    }
+
+    private var cardShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 20, style: .continuous)
+    }
+
+    private var cardBackground: Color {
+        isHighContrastDarkActive
+            ? Color(uiColor: .secondarySystemBackground)
+            : Color(uiColor: .secondarySystemGroupedBackground)
+    }
+
+    private var cardBorder: Color {
+        if isHighContrastDarkActive {
+            return Color.white.opacity(0.28)
+        }
+        return chat.unreadCount > 0
+            ? AppTheme.primary.opacity(0.26)
+            : Color(uiColor: .separator).opacity(0.18)
     }
 
     private var avatar: some View {
@@ -246,35 +359,12 @@ private struct ChatRowView: View {
 
                 Text(chat.initials)
                     .font(.headline.weight(.bold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     .foregroundStyle(incomingAvatarTextColor)
             }
         }
-        .frame(width: 54, height: 54)
-    }
-
-    private var cardBackgroundStyle: AnyShapeStyle {
-        if isHighContrastDarkActive {
-            return AnyShapeStyle(Color(uiColor: .secondarySystemBackground))
-        }
-        return AnyShapeStyle(Color(uiColor: .systemBackground).opacity(0.72))
-    }
-
-    private var cardBorderColor: Color {
-        if isHighContrastDarkActive {
-            return Color.white.opacity(0.14)
-        }
-        return Color.white.opacity(0.45)
-    }
-
-    private var groupBadgeBackgroundColor: Color {
-        if isHighContrastDarkActive {
-            return Color.blue.opacity(0.24)
-        }
-        return Color.white.opacity(0.65)
-    }
-
-    private var groupBadgeTextColor: Color {
-        isHighContrastDarkActive ? .blue : AppTheme.primary.opacity(0.9)
+        .frame(width: 48, height: 48)
     }
 
     private var incomingAvatarColors: [Color] {
