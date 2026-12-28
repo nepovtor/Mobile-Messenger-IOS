@@ -75,8 +75,14 @@ public final class AppContainer: ObservableObject {
         analytics = DefaultAnalyticsService.shared
         reachability = DefaultReachabilityService()
 
-        // Initialize main-actor isolated components safely
         sessionStore = SessionStore(tokenStore: tokenStore)
+        do {
+            try sessionStore.restorePendingOutbox { owner, namespace in
+                try SwiftDataChatStore.migrateLegacyOutbox(owner: owner, namespace: namespace)
+            }
+        } catch {
+            analytics.track(error: error, context: "migrate_legacy_outbox")
+        }
         router = AppRouter()
         settings = AppSettingsStore(defaults: defaults)
         connectionCoordinator = ConnectionCoordinator(sessionStore: sessionStore, reachability: reachability)
@@ -216,14 +222,17 @@ public final class AppContainer: ObservableObject {
     }
 
     /// Creates and returns a new ChatListViewModel.
-    public func makeChatListViewModel() -> ChatListViewModel {
+    public func makeChatListViewModel(
+        loadProtectedChats: (() async throws -> [Chat])? = nil
+    ) -> ChatListViewModel {
         ChatListViewModel(
             loadChats: LoadChatListUseCase(repository: chatRepository),
             observeChats: ObserveChatListUseCase(repository: chatRepository),
             createChat: CreateChatUseCase(repository: chatRepository),
             deleteChat: DeleteChatUseCase(repository: chatRepository),
             contactsService: contactsService,
-            analytics: analytics
+            analytics: analytics,
+            loadProtectedChats: loadProtectedChats
         )
     }
 

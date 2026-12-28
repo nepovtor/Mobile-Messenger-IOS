@@ -20,12 +20,8 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
 
         self.decoder = .mobileMessengerISO8601()
 
-        let defaultURL = namespace.map {
-            Self.defaultStorageURL().deletingLastPathComponent()
-                .appendingPathComponent("sessions", isDirectory: true)
-                .appendingPathComponent($0.uuidString, isDirectory: true)
-                .appendingPathComponent("chat-store.json")
-        } ?? Self.defaultStorageURL()
+        let defaultURL = namespace.map { Self.sessionURL($0, relativeTo: Self.defaultStorageURL()) }
+            ?? Self.defaultStorageURL()
         self.storageURL = storageURL ?? defaultURL
         self.chats = Self.loadState(from: self.storageURL, using: decoder)
     }
@@ -327,8 +323,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
         return lhs.createdAt < rhs.createdAt
     }
 
-    private func persistState() throws {
-        let directory = storageURL.deletingLastPathComponent()
+    private static func prepareDirectory(_ directory: URL) throws {
         try FileManager.default.createDirectory(
             at: directory,
             withIntermediateDirectories: true,
@@ -338,6 +333,10 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
         var resourceValues = URLResourceValues()
         resourceValues.isExcludedFromBackup = true
         try protectedDirectory.setResourceValues(resourceValues)
+    }
+
+    private func persistState() throws {
+        try Self.prepareDirectory(storageURL.deletingLastPathComponent())
         let payload = PersistedState(chats: Array(chats.values))
         let data = try encoder.encode(payload)
         try data.write(to: storageURL, options: [.atomic, .completeFileProtection])
@@ -402,6 +401,81 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
         return appSupport
             .appendingPathComponent("MobileMessengerIOS", isDirectory: true)
             .appendingPathComponent("chat-store.json", isDirectory: false)
+    }
+
+    private static func sessionURL(_ namespace: UUID, relativeTo legacyURL: URL) -> URL {
+        legacyURL.deletingLastPathComponent()
+            .appendingPathComponent("sessions", isDirectory: true)
+            .appendingPathComponent(namespace.uuidString, isDirectory: true)
+            .appendingPathComponent("chat-store.json")
+    }
+
+    // Old snapshots have no account ID. Only an outgoing message identifies its owner.
+    static func migrateLegacyOutbox(owner: UUID, namespace: UUID, legacyURL: URL = defaultStorageURL()) throws {
+        let files = FileManager.default
+        let destination = sessionURL(namespace, relativeTo: legacyURL)
+        guard files.fileExists(atPath: legacyURL.path) else { return }
+        let decoder = JSONDecoder.mobileMessengerISO8601()
+        let snapshot = try decoder.decode(PersistedState.self, from: Data(contentsOf: legacyURL))
+        var restored: [UUID: ChatRecord] = [:]
+        if files.fileExists(atPath: destination.path) {
+            let existing = try decoder.decode(PersistedState.self, from: Data(contentsOf: destination))
+            for chat in existing.chats { restored[chat.id] = chat }
+        }
+        var copiedFiles: [URL] = []
+        var importedIDs = Set<Message.Identifier>()
+        for chat in snapshot.chats {
+            var record = restored[chat.id] ?? makeRecord(chatID: chat.id, title: chat.title, lastActivity: chat.lastActivity)
+            let initialCount = record.messages.count
+            let knownIDs = Set(record.messages.map(\.localID))
+            let knownMessages = Set(record.messages.map(\.id))
+            for message in chat.messages where message.authorID == owner && message.id.chatID == chat.id && isPending(message.status) {
+                guard !knownIDs.contains(message.localID), !knownMessages.contains(message.id) else { continue }
+                if message.kind == .text {
+                    importedIDs.insert(message.id)
+                    record.messages.append(message.replacingContent(text: message.text, attachments: []))
+                    continue
+                }
+                // Rebuild the path under Application Support. Sandbox container URLs can change on upgrade.
+                let image = message.kind == .image
+                let directory = legacyURL.deletingLastPathComponent().appendingPathComponent(image ? "pending-images" : "pending-audio")
+                let name = message.localID.uuidString + (image ? ".jpg" : ".m4a")
+                let source = directory.appendingPathComponent(name)
+                guard files.fileExists(atPath: source.path),
+                      try source.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { continue }
+                let folder = directory.appendingPathComponent(namespace.uuidString, isDirectory: true)
+                try prepareDirectory(folder)
+                let target = folder.appendingPathComponent(name)
+                try Data(contentsOf: source).write(to: target, options: [.atomic, .completeFileProtection])
+                let attachment = MessageAttachment(id: message.localID, kind: image ? .image : .audio, url: nil,
+                                                   localPath: target, fileSize: message.attachments.first?.fileSize)
+                record.messages.append(message.replacingContent(text: message.text, attachments: [attachment]))
+                importedIDs.insert(message.id)
+                copiedFiles.append(source)
+            }
+            if record.messages.count > initialCount {
+                record.refreshDerivedFields()
+                restored[chat.id] = record
+            }
+        }
+        guard !importedIDs.isEmpty else { return }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try prepareDirectory(destination.deletingLastPathComponent())
+        let updated = PersistedState(chats: Array(restored.values))
+        try encoder.encode(updated).write(to: destination, options: [.atomic, .completeFileProtection])
+
+        // The source remains recoverable until the new snapshot is committed.
+        let remaining = PersistedState(chats: snapshot.chats.compactMap { original in
+            var chat = original
+            chat.messages.removeAll { $0.authorID == owner && importedIDs.contains($0.id) }
+            guard chat.messages.count != original.messages.count else { return original }
+            guard !chat.messages.isEmpty else { return nil }
+            chat.refreshDerivedFields()
+            return chat
+        })
+        try encoder.encode(remaining).write(to: legacyURL, options: [.atomic, .completeFileProtection])
+        for source in copiedFiles { try files.removeItem(at: source) }
     }
 
     private static func loadState(from url: URL, using decoder: JSONDecoder) -> [UUID: ChatRecord] {

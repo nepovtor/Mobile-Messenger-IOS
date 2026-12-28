@@ -6,6 +6,7 @@ struct ChatListView: View {
     @State private var createdChat: ChatListItem?
     @State private var pendingDeleteChat: ChatListItem?
     private let container: AppContainer
+    private let matrix: NativeMatrixWorkspaceModel?
 
     @MainActor
     init() {
@@ -13,9 +14,10 @@ struct ChatListView: View {
     }
 
     @MainActor
-    init(container: AppContainer) {
+    init(container: AppContainer, matrix: NativeMatrixWorkspaceModel? = nil) {
         self.container = container
-        _viewModel = StateObject(wrappedValue: container.makeChatListViewModel())
+        self.matrix = matrix
+        _viewModel = StateObject(wrappedValue: container.makeChatListViewModel(loadProtectedChats: matrix?.listChats))
     }
 
     var body: some View {
@@ -67,15 +69,26 @@ struct ChatListView: View {
                 .background(Color.clear)
                 .refreshable { await viewModel.refresh() }
                 .navigationDestination(item: $createdChat) { chat in
-                    DialogueView(chat: chat)
+                    DialogueView(chat: chat, container: container)
                 }
                 .navigationDestination(for: ChatListItem.self) { chat in
-                    DialogueView(chat: chat)
+                    DialogueView(chat: chat, container: container)
                 }
                 .searchable(text: $viewModel.searchQuery, prompt: "Поиск чатов")
                 .navigationTitle("Чаты")
                 .navigationBarTitleDisplayMode(.large)
                 .toolbar {
+                    if let matrix {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Menu {
+                                Button("Подтвердить устройство") { Task { await matrix.requestDeviceVerification() } }
+                                Button("Ключи и восстановление") { matrix.showRecoverySettings = true }
+                                Button("Заблокировать") { matrix.close() }
+                            } label: {
+                                Label("Настройки переписки", systemImage: "ellipsis.circle")
+                            }
+                        }
+                    }
                     ToolbarItem(placement: .topBarTrailing) {
                         Button(action: { isShowingCreateSheet = true }) {
                             Label("Новая группа", systemImage: "square.and.pencil")
@@ -392,6 +405,7 @@ private struct CreateGroupChatSheet: View {
     @State private var title: String = ""
     @State private var searchQuery: String = ""
     @State private var selectedContactIDs: Set<UUID> = []
+    @State private var phoneNumbers = ""
 
     private var filteredContacts: [ContactDTO] {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
@@ -407,10 +421,18 @@ private struct CreateGroupChatSheet: View {
         viewModel.availableContacts.filter { selectedContactIDs.contains($0.userID) }
     }
 
+    private var participantContacts: [String] {
+        let numbers = phoneNumbers.components(separatedBy: CharacterSet(charactersIn: ",;\n"))
+        var seen = Set<String>()
+        return (selectedContacts.map(\.contact) + numbers)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
+
     private var canCreate: Bool {
         !viewModel.isCreatingChat &&
-        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        selectedContactIDs.count >= 2
+        (1...120).contains(title.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count) &&
+        (2...20).contains(participantContacts.count)
     }
 
     var body: some View {
@@ -433,6 +455,15 @@ private struct CreateGroupChatSheet: View {
                         TextField("Например, Команда iOS", text: $title)
                             .accessibilityLabel("Название группы")
                             .textInputAutocapitalization(.words)
+                    }
+
+                    Section("Добавить по номеру") {
+                        TextField("Номера через запятую", text: $phoneNumbers, axis: .vertical)
+                            .keyboardType(.numbersAndPunctuation)
+                    }
+
+                    if viewModel.isShowingError {
+                        Text(viewModel.errorMessage).foregroundStyle(.red)
                     }
 
                     if !selectedContacts.isEmpty {
@@ -487,7 +518,7 @@ private struct CreateGroupChatSheet: View {
                     } header: {
                         Text("Участники")
                     } footer: {
-                        Text("Для группового чата выберите минимум двух контактов.")
+                        Text("Добавьте от 2 до 20 участников из контактов или по номеру.")
                     }
                 }
                 .listStyle(.insetGrouped)
@@ -503,7 +534,7 @@ private struct CreateGroupChatSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Создать") {
                         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let contacts = selectedContacts.map(\.contact)
+                        let contacts = participantContacts
                         Task { await onCreate(title, contacts) }
                     }
                     .disabled(!canCreate)

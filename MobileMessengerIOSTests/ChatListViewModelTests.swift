@@ -93,6 +93,33 @@ final class ChatListViewModelTests: XCTestCase {
         XCTAssertNil(viewModel.createContactsError)
     }
 
+    func testProtectedSearchFiltersMetadataLocallyWithoutReadingLegacyChats() async {
+        let repository = ChatRepositorySpy()
+        let chat = Chat(id: UUID(), title: "Команда", lastMessagePreview: nil, lastActivity: Date(),
+                        unreadCount: 3, participantNames: ["Анна", "Пётр"], participantCount: 3)
+        var loads = 0
+        let model = ChatListViewModel(
+            loadChats: LoadChatListUseCase(repository: repository),
+            observeChats: ObserveChatListUseCase(repository: repository),
+            createChat: CreateChatUseCase(repository: repository),
+            deleteChat: DeleteChatUseCase(repository: repository),
+            contactsService: ContactsServiceStub(),
+            analytics: AnalyticsServiceSpy(),
+            loadProtectedChats: { loads += 1; return [chat] }
+        )
+        await model.refresh()
+        model.searchQuery = "анна"
+        XCTAssertEqual(model.chats, [ChatListItem(chat: chat)])
+        model.searchQuery = "другой"
+        XCTAssertTrue(model.chats.isEmpty)
+        model.searchQuery = ""
+        XCTAssertEqual(model.chats.first?.unreadCount, 3)
+        XCTAssertEqual(loads, 1)
+        await model.refresh()
+        XCTAssertEqual(loads, 2)
+        XCTAssertEqual(model.chats.first?.id, chat.id)
+    }
+
     func testSearchQueryFiltersLoadedChatsImmediately() async {
         let repository = ChatRepositorySpy()
         let analytics = AnalyticsServiceSpy()

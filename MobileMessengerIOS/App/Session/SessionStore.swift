@@ -18,6 +18,7 @@ public final class SessionStore: ObservableObject {
         static let displayNameKey = "auth.display_name"
         static let logoutPendingKey = "auth.logout_pending"
         static let cacheNamespaceKey = "auth.cache_namespace"
+        static let pendingOutboxKey = "auth.pending_outbox_migration"
     }
 
     @Published public private(set) var isLogoutPending: Bool
@@ -31,20 +32,31 @@ public final class SessionStore: ObservableObject {
         self.tokenStore = tokenStore
         self.defaults = defaults
         isLogoutPending = defaults.bool(forKey: Constants.logoutPendingKey)
-        cacheNamespace = defaults.string(forKey: Constants.cacheNamespaceKey)
-            .flatMap(UUID.init(uuidString:)) ?? UUID()
+        let existingNamespace = defaults.string(forKey: Constants.cacheNamespaceKey).flatMap(UUID.init(uuidString:))
+        cacheNamespace = existingNamespace ?? UUID()
 
         if let token = tokenStore.retrieveToken(),
            let storedUserID = defaults.string(forKey: Constants.userIDKey),
            let userID = UUID(uuidString: storedUserID),
            let displayName = defaults.string(forKey: Constants.displayNameKey) {
             state = .authenticated(token: token, userID: userID, displayName: displayName)
+            if existingNamespace == nil && !isLogoutPending {
+                defaults.set([userID.uuidString, cacheNamespace.uuidString], forKey: Constants.pendingOutboxKey)
+            }
             defaults.set(cacheNamespace.uuidString, forKey: Constants.cacheNamespaceKey)
             updateCurrentUser(userID: userID, displayName: displayName)
         } else {
             state = .unauthenticated
             resetCurrentUser()
         }
+    }
+
+    func restorePendingOutbox(_ migrate: (UUID, UUID) throws -> Void) rethrows {
+        guard !isLogoutPending, let owner = currentUserID,
+              defaults.stringArray(forKey: Constants.pendingOutboxKey) == [owner.uuidString, cacheNamespace.uuidString]
+        else { return }
+        try migrate(owner, cacheNamespace)
+        defaults.removeObject(forKey: Constants.pendingOutboxKey)
     }
 
     public func authenticate(
@@ -54,6 +66,7 @@ public final class SessionStore: ObservableObject {
         displayName: String
     ) {
         guard !isLogoutPending else { return }
+        defaults.removeObject(forKey: Constants.pendingOutboxKey)
         cacheNamespace = UUID()
         defaults.set(cacheNamespace.uuidString, forKey: Constants.cacheNamespaceKey)
         tokenStore.clear()
@@ -74,6 +87,7 @@ public final class SessionStore: ObservableObject {
         guard !isLogoutPending else { return }
         defaults.set(true, forKey: Constants.logoutPendingKey)
         isLogoutPending = true
+        defaults.removeObject(forKey: Constants.pendingOutboxKey)
         cacheNamespace = UUID()
         defaults.set(cacheNamespace.uuidString, forKey: Constants.cacheNamespaceKey)
         sessionBoundaryHandler?()
@@ -82,6 +96,7 @@ public final class SessionStore: ObservableObject {
     public func logout() {
         defaults.removeObject(forKey: Constants.logoutPendingKey)
         isLogoutPending = false
+        defaults.removeObject(forKey: Constants.pendingOutboxKey)
         cacheNamespace = UUID()
         defaults.removeObject(forKey: Constants.cacheNamespaceKey)
         tokenStore.clear()

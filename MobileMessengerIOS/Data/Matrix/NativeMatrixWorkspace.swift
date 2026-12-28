@@ -68,7 +68,6 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
     @Published var ready = false
     @Published var revokedDevice = false
     @Published var error: String?
-    @Published var chats: [ServerChat] = []
     @Published var messages: [NativeMatrixMessage] = []
     @Published var selected: UUID?
     @Published var text = ""
@@ -77,7 +76,6 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
     @Published var deviceVerification: MatrixDeviceVerification?
     @Published var showDeviceVerification = false
     @Published var showRecoverySettings = false
-    @Published var showNewGroup = false
     @Published var editing: EventOrTransactionId?
     private let metadata: MatrixMetadataService
     private let owner: UUID
@@ -196,9 +194,8 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
                 if !self.showRecoverySettings { self.showDeviceVerification = true }
             }
             await service.start()
-            let list = try await metadata.chats()
             guard generation == current else { return }
-            chats = list; ready = true
+            ready = true
         } catch {
             if generation == current {
                 let message = error.localizedDescription
@@ -315,22 +312,12 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
         } catch { if generation == current { self.error = error.localizedDescription } }
     }
 
-    func createGroup(title: String, contacts: String) async -> Bool {
-        guard ready, !busy else { return false }
-        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let phones = Array(Set(contacts.components(separatedBy: CharacterSet(charactersIn: ",;\n"))
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty })).sorted()
-        guard !title.isEmpty, title.count <= 120, (2...20).contains(phones.count) else {
-            error = "Введите название группы и от 2 до 20 номеров через запятую"; return false
-        }
-        busy = true; error = nil; let current = generation
-        defer { if generation == current { busy = false } }
-        do {
-            _ = try await metadata.createGroup(title: title, contacts: phones)
-            let list = try await metadata.chats()
-            guard generation == current else { return false }
-            chats = list; return true
-        } catch { if generation == current { self.error = error.localizedDescription }; return false }
+    func listChats() async throws -> [Chat] {
+        guard ready else { throw MatrixWorkspaceError.sessionClosed }
+        let current = generation
+        let result = try await metadata.chats()
+        guard ready, current == generation else { throw MatrixWorkspaceError.sessionClosed }
+        return try result.map { try $0.asDomainChat() }
     }
 
     func sendAttachment(url: URL) async {
@@ -476,13 +463,13 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
         authorization = nil
         authHandle?.cancel(); authHandle = nil; authObserver = nil
         keychain?.close(); keychain = nil
-        deviceVerification?.close(); deviceVerification = nil; showDeviceVerification = false; showRecoverySettings = false; showNewGroup = false
+        deviceVerification?.close(); deviceVerification = nil; showDeviceVerification = false; showRecoverySettings = false
         timelineHandle?.cancel(); timelineHandle = nil; timelineObserver = nil
         roomListEntries?.entriesStream().cancel(); roomListEntries = nil; roomListObserver = nil
         let previous = sync; sync = nil
         let previousClient = client
         Task { await previousClient?.enableAllSendQueues(enable: false); await previous?.stop() }
-        timeline = nil; timelineItems = []; messages = []; chats = []
+        timeline = nil; timelineItems = []; messages = []
         client = nil; ready = false; busy = false; recoveryKey = ""; generatedRecoveryKey = nil; text = ""; editing = nil
     }
 
@@ -596,50 +583,31 @@ struct MatrixChatEntryView: View {
             if model.legacy {
                 if let initialChat { LegacyDialogueView(chat: initialChat, container: container) }
                 else { ChatListView(container: container) }
-            } else if model.ready, let initialChat {
-                conversation(id: initialChat.id, title: initialChat.title)
+            } else if model.ready {
+                if let initialChat { conversation(id: initialChat.id, title: initialChat.title) }
+                else { ChatListView(container: container, matrix: model) }
             } else {
                 NavigationStack {
-                    if model.ready {
-                        List(model.chats, id: \.id) { chat in
-                            NavigationLink {
-                                conversation(id: chat.id, title: chat.title)
-                            } label: { Text(chat.title) }
-                        }
-                        .navigationTitle("Сообщения")
-                        .toolbar {
-                            Button { model.showNewGroup = true } label: {
-                                Image(systemName: "plus").accessibilityLabel("Создать группу")
+                    VStack(spacing: 16) {
+                        Text("Защищённая переписка").font(.title2)
+                        if model.config != nil {
+                            Text("Подтвердите вход своим номером. Сессия устройства хранится в Связке ключей.")
+                                .font(.body).foregroundStyle(.secondary)
+                            if model.revokedDevice {
+                                Text("Неотправленные сообщения остаются в хранилище прежнего устройства и не будут отправлены повторно.").font(.footnote)
+                                Button("Войти на новом устройстве") { Task { await model.replaceRevokedDevice() } }.disabled(model.busy)
+                            } else {
+                                Button("Открыть переписку") { Task { await model.connect() } }.disabled(model.busy)
                             }
-                            Menu {
-                                Button("Подтвердить устройство") { Task { await model.requestDeviceVerification() } }
-                                Button("Ключи и восстановление") { model.showRecoverySettings = true }
-                                Button("Заблокировать") { model.close() }
-                            } label: { Image(systemName: "ellipsis.circle").accessibilityLabel("Настройки переписки") }
-                        }
-                    } else {
-                        VStack(spacing: 16) {
-                            Text("Защищённая переписка").font(.title2)
-                            if model.config != nil {
-                                Text("Подтвердите вход своим номером. Сессия устройства хранится в Связке ключей.")
-                                    .font(.body).foregroundStyle(.secondary)
-                                if model.revokedDevice {
-                                    Text("Неотправленные сообщения остаются в хранилище прежнего устройства и не будут отправлены повторно.").font(.footnote)
-                                    Button("Войти на новом устройстве") { Task { await model.replaceRevokedDevice() } }.disabled(model.busy)
-                                } else {
-                                    Button("Открыть переписку") { Task { await model.connect() } }.disabled(model.busy)
-                                }
-                            } else if model.error == nil { ProgressView("Проверяем настройки переписки") }
-                            if let error = model.error { Text(error).foregroundStyle(.red).accessibilityLabel("Ошибка: \(error)") }
-                        }.padding(24)
-                    }
+                        } else if model.error == nil { ProgressView("Проверяем настройки переписки") }
+                        if let error = model.error { Text(error).foregroundStyle(.red).accessibilityLabel("Ошибка: \(error)") }
+                    }.padding(24)
                 }
             }
         }
         .sheet(isPresented: $model.showDeviceVerification, onDismiss: { Task { await model.deviceVerification?.cancel() } }) {
             if let verification = model.deviceVerification { MatrixDeviceVerificationView(verification: verification) }
         }
-        .sheet(isPresented: $model.showNewGroup) { NativeMatrixNewGroupView(model: model) }
         .sheet(isPresented: $model.showRecoverySettings) { NativeMatrixRecoveryView(model: model) }
         .task { if model.config == nil && !model.legacy { await model.loadConfiguration() } }
     }
@@ -766,27 +734,6 @@ private struct NativeMatrixAttachmentView: View {
                     image = UIImage(cgImage: thumbnail)
                 } else { player = try AVAudioPlayer(data: data); player?.prepareToPlay() }
             } catch { if active && !Task.isCancelled { self.error = "Не удалось проверить и открыть вложение" } }
-        }
-    }
-}
-
-
-@MainActor
-private struct NativeMatrixNewGroupView: View {
-    @ObservedObject var model: NativeMatrixWorkspaceModel
-    @Environment(\.dismiss) private var dismiss
-    @State private var title = ""
-    @State private var contacts = ""
-    var body: some View {
-        NavigationStack {
-            Form {
-                TextField("Название группы", text: $title)
-                TextField("Номера через запятую", text: $contacts, axis: .vertical).keyboardType(.numbersAndPunctuation)
-                Text("Добавьте номера сотрудников, которые уже зарегистрированы в приложении.").font(.footnote)
-                if let error = model.error { Text(error).foregroundStyle(.red) }
-                Button("Создать группу") { Task { if await model.createGroup(title: title, contacts: contacts) { dismiss() } } }.disabled(model.busy)
-            }.navigationTitle("Новая группа")
-            .toolbar { Button("Отменить") { dismiss() } }
         }
     }
 }

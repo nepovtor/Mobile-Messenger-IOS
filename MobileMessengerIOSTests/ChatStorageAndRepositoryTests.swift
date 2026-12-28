@@ -3,6 +3,72 @@ import XCTest
 
 @MainActor
 final class ChatStorageAndRepositoryTests: XCTestCase {
+    func testInterruptedOutboxMigrationRetriesOnlyInRestoredSession() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let tokens = InMemoryTokenStore()
+        let owner = UUID()
+        tokens.store(token: "existing")
+        defaults.set(owner.uuidString, forKey: SessionStore.Constants.userIDKey)
+        defaults.set("Анна", forKey: SessionStore.Constants.displayNameKey)
+        let original = SessionStore(tokenStore: tokens, defaults: defaults)
+        XCTAssertThrowsError(try original.restorePendingOutbox { _, _ in throw CocoaError(.fileWriteOutOfSpace) })
+
+        let restarted = SessionStore(tokenStore: tokens, defaults: defaults)
+        var calls = 0
+        restarted.restorePendingOutbox { user, namespace in
+            calls += 1
+            XCTAssertEqual(user, owner)
+            XCTAssertEqual(namespace, original.cacheNamespace)
+        }
+        XCTAssertEqual(calls, 1)
+        restarted.restorePendingOutbox { _, _ in XCTFail("A successful migration must not run again") }
+        restarted.authenticate(with: "new", userID: UUID(), displayName: "Другой")
+        restarted.restorePendingOutbox { _, _ in XCTFail("Never import into a different session") }
+    }
+
+    func testUpgradeRecoversOnlyRestoredOwnersPendingMessagesAndMedia() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let legacyURL = root.appendingPathComponent("chat-store.json")
+        let legacy = SwiftDataChatStore(storageURL: legacyURL)
+        let owner = UUID(), chatID = UUID(), namespace = UUID()
+        func message(_ author: UUID, _ kind: Message.Kind, _ status: MessageStatus) throws -> Message {
+            let localID = UUID()
+            var attachments: [MessageAttachment] = []
+            if kind != .text {
+                let directory = root.appendingPathComponent(kind == .image ? "pending-images" : "pending-audio")
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let url = directory.appendingPathComponent(localID.uuidString + (kind == .image ? ".jpg" : ".m4a"))
+                try Data([1, 2, 3]).write(to: url)
+                attachments = [MessageAttachment(id: localID, kind: kind == .image ? .image : .audio, url: nil, localPath: url)]
+            }
+            return Message(id: .init(chatID: chatID, messageID: localID), localID: localID, authorID: author,
+                           authorName: "Вы", kind: kind, text: "Тест", createdAt: Date(),
+                           status: status, attachments: attachments)
+        }
+        let pending = try [message(owner, .text, .sending), message(owner, .image, .failed), message(owner, .audio, .sending)]
+        let foreign = try message(UUID(), .image, .sending)
+        let sent = try message(owner, .text, .sent)
+        try await legacy.upsert(messages: pending + [foreign, sent], for: chatID)
+        let url = root.appendingPathComponent("sessions/\(namespace.uuidString)/chat-store.json")
+        let newer = try message(owner, .text, .sending)
+        try await SwiftDataChatStore(storageURL: url).append(message: newer, for: chatID)
+        try SwiftDataChatStore.migrateLegacyOutbox(owner: owner, namespace: namespace, legacyURL: legacyURL)
+        let upgraded = SwiftDataChatStore(storageURL: url)
+        let messages = try await upgraded.loadMessages(for: chatID, limit: 10, before: nil)
+        XCTAssertEqual(Set(messages.map(\.localID)), Set((pending + [newer]).map(\.localID)))
+        for item in messages where item.kind != .text {
+            let file = try XCTUnwrap(item.attachments.first?.localPath)
+            XCTAssertEqual(file.deletingLastPathComponent().lastPathComponent, namespace.uuidString)
+            XCTAssertEqual(try Data(contentsOf: file), Data([1, 2, 3]))
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: try XCTUnwrap(foreign.attachments.first?.localPath).path))
+        try await upgraded.reset()
+        try SwiftDataChatStore.migrateLegacyOutbox(owner: owner, namespace: namespace, legacyURL: legacyURL)
+        let afterReset = try await SwiftDataChatStore(storageURL: url).fetchChats(searchQuery: nil)
+        XCTAssertTrue(afterReset.isEmpty)
+    }
+
     func testBatchPersistsPendingAndAcknowledgementByEitherIDImmediately() async throws {
         for matchByLocalID in [true, false] {
             let url = temporaryStoreURL()
