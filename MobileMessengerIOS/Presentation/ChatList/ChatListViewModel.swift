@@ -92,6 +92,7 @@ public final class ChatListViewModel: ObservableObject {
     @Published public private(set) var isLoadingCreateContacts = false
     @Published public private(set) var createContactsError: String?
 
+    private let loadProtectedChats: (() async throws -> [Chat])?
     private let loadChats: LoadChatListUseCase
     private let observeChats: ObserveChatListUseCase
     private let createChatUseCase: CreateChatUseCase
@@ -110,8 +111,10 @@ public final class ChatListViewModel: ObservableObject {
         createChat: CreateChatUseCase,
         deleteChat: DeleteChatUseCase,
         contactsService: ContactsNetworking,
-        analytics: AnalyticsService
+        analytics: AnalyticsService,
+        loadProtectedChats: (() async throws -> [Chat])? = nil
     ) {
+        self.loadProtectedChats = loadProtectedChats
         self.loadChats = loadChats
         self.observeChats = observeChats
         self.createChatUseCase = createChat
@@ -121,6 +124,11 @@ public final class ChatListViewModel: ObservableObject {
     }
 
     public func onAppear() {
+        // Protected lists use only current Matrix metadata, never legacy cached previews.
+        if loadProtectedChats != nil {
+            Task { await refresh() }
+            return
+        }
         guard observeTask == nil else { return }
         observeTask = Task { [weak self] in
             await self?.bindChats()
@@ -131,8 +139,11 @@ public final class ChatListViewModel: ObservableObject {
     public func refresh() async {
         isLoading = chats.isEmpty
         do {
-            let chats = try await loadChats(searchQuery: searchQuery.isEmpty ? nil : searchQuery)
-            applyChats(chats)
+            if let loadProtectedChats {
+                applyChats(try await loadProtectedChats())
+            } else {
+                applyChats(try await loadChats(searchQuery: searchQuery.isEmpty ? nil : searchQuery))
+            }
             isShowingError = false
         } catch {
             errorMessage = AppError.presentableMessage(for: error)
@@ -215,6 +226,7 @@ public final class ChatListViewModel: ObservableObject {
 
     private func scheduleSearch() {
         applyCurrentFilter()
+        guard loadProtectedChats == nil else { return }
         searchTask?.cancel()
         searchTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 400_000_000)

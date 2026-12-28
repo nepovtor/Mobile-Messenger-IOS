@@ -342,22 +342,35 @@ extension URL {
     }
 }
 
+// One pair per decoder, rather than one or two new formatters per timestamp.
+// A decoder can be shared across requests: the lock protects both non-Sendable formatters.
+private final class MessengerDateParsers: @unchecked Sendable {
+    private let lock = NSLock()
+    private let wholeSeconds = ISO8601DateFormatter()
+    private let fractionalSeconds = ISO8601DateFormatter()
+
+    init() {
+        wholeSeconds.formatOptions = [.withInternetDateTime]
+        fractionalSeconds.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    }
+
+    func date(from value: String) -> Date? {
+        lock.withLock {
+            wholeSeconds.date(from: value) ?? fractionalSeconds.date(from: value)
+        }
+    }
+}
+
 extension JSONDecoder {
     static func mobileMessengerISO8601() -> JSONDecoder {
         let decoder = JSONDecoder()
+        let parsers = MessengerDateParsers()
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
             let value = try container.decode(String.self)
 
-            for options in [
-                ISO8601DateFormatter.Options.withInternetDateTime,
-                [.withInternetDateTime, .withFractionalSeconds]
-            ] {
-                let formatter = ISO8601DateFormatter()
-                formatter.formatOptions = options
-                if let date = formatter.date(from: value) {
-                    return date
-                }
+            if let date = parsers.date(from: value) {
+                return date
             }
 
             throw DecodingError.dataCorruptedError(

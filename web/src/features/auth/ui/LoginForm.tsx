@@ -72,16 +72,16 @@ export function LoginForm({
         }
       }}
     >
-      <div className="grid grid-cols-2 gap-2 rounded-[24px] border border-white/8 bg-black/20 p-1">
+      <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/8 bg-black/20 p-1">
         {authModes.map((mode) => (
           <button
             key={mode.value}
             type="button"
             aria-pressed={authMode === mode.value}
             className={clsx(
-              "rounded-[18px] px-4 py-3 text-sm font-medium transition",
+              "rounded-lg px-4 py-3 text-sm font-medium transition",
               authMode === mode.value
-                ? "bg-white/[0.1] text-white shadow-[0_12px_30px_rgba(5,12,24,0.28)]"
+                ? "bg-white/[0.1] text-white"
                 : "text-slate-400 hover:bg-white/[0.05] hover:text-slate-100",
             )}
             onClick={() => {
@@ -144,13 +144,13 @@ export function LoginForm({
       </div>
 
       {status && !error ? (
-        <InlineAlert className="rounded-[22px] px-3.5 py-3" tone="info">
+        <InlineAlert className="rounded-xl px-3.5 py-3" tone="info">
           {status}
         </InlineAlert>
       ) : null}
 
       {error ? (
-        <InlineAlert className="rounded-[22px] px-3.5 py-3" tone="danger">
+        <InlineAlert className="rounded-xl px-3.5 py-3" tone="danger">
           {error}
         </InlineAlert>
       ) : null}
@@ -163,7 +163,7 @@ export function LoginForm({
             size="sm"
             isLoading={pendingAction === "pairing"}
             disabled={isLoading || !telegramStartUrl}
-            className="rounded-[18px] px-0 text-cyan-100 hover:bg-transparent hover:text-cyan-50"
+            className="rounded-lg px-0 text-cyan-100 hover:bg-transparent hover:text-cyan-50"
             onClick={() => {
               if (telegramStartUrl) {
                 window.open(telegramStartUrl, "_blank", "noopener,noreferrer");

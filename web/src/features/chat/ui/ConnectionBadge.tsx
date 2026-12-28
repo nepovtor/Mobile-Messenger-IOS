@@ -3,23 +3,23 @@ import { Badge } from "@/components/ui/Badge";
 
 const connectionMeta = {
   connected: {
-    label: "Connected",
+    label: "В сети",
     tone: "success",
   },
   connecting: {
-    label: "Connecting",
+    label: "Подключение",
     tone: "neutral",
   },
   reconnecting: {
-    label: "Reconnecting",
+    label: "Переподключение",
     tone: "warning",
   },
   disconnected: {
-    label: "Offline",
+    label: "Нет связи",
     tone: "warning",
   },
   failed: {
-    label: "Connection issue",
+    label: "Ошибка соединения",
     tone: "danger",
   },
 } as const;

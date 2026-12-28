@@ -9,9 +9,10 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     private let decoder: JSONDecoder
     private var persistenceTask: Task<Void, Never>?
     private var persistenceGeneration = 0
+    private var isInvalidated = false
     private static let persistenceDelayNanoseconds: UInt64 = 300_000_000
 
-    public init(storageURL: URL? = nil) {
+    public init(storageURL: URL? = nil, namespace: UUID? = nil) {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.sortedKeys]
@@ -19,12 +20,14 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
 
         self.decoder = .mobileMessengerISO8601()
 
-        let defaultURL = Self.defaultStorageURL()
+        let defaultURL = namespace.map { Self.sessionURL($0, relativeTo: Self.defaultStorageURL()) }
+            ?? Self.defaultStorageURL()
         self.storageURL = storageURL ?? defaultURL
         self.chats = Self.loadState(from: self.storageURL, using: decoder)
     }
 
     public func ensureChatExists(id: UUID, title: String) async throws {
+        try requireActive()
         if chats[id] == nil {
             chats[id] = ChatRecord(
                 id: id,
@@ -42,6 +45,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     public func removeChat(id: UUID) async throws {
+        try requireActive()
         let removedRecord = chats.removeValue(forKey: id)
         let messageContinuations = messageStreams.removeValue(forKey: id)
 
@@ -55,6 +59,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     public func upsert(chats: [Chat]) async throws {
+        try requireActive()
         for chat in chats {
             var record = self.chats[chat.id] ?? ChatRecord(
                 id: chat.id,
@@ -75,6 +80,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     public func upsert(messages: [Message], for chatID: UUID) async throws {
+        try requireActive()
         guard !messages.isEmpty else { return }
 
         var record = chats[chatID] ?? Self.makeRecord(
@@ -82,14 +88,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
             title: "Диалог",
             lastActivity: messages[0].createdAt
         )
-        let requiresImmediatePersistence = messages.contains { message in
-            Self.isPending(message.status) ||
-            record.messages.contains(where: {
-                ($0.id == message.id || $0.localID == message.localID) &&
-                Self.isPending($0.status)
-            })
-        }
-        record.upsert(messages: messages)
+        let requiresImmediatePersistence = record.upsert(messages: messages)
         chats[chatID] = record
 
         if requiresImmediatePersistence {
@@ -104,6 +103,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     public func append(message: Message, for chatID: UUID) async throws {
+        try requireActive()
         let matchingMessageWasPending = chats[chatID]?.messages.contains(where: {
             ($0.id == message.id || $0.localID == message.localID) &&
             Self.isPending($0.status)
@@ -119,17 +119,16 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     public func replaceMessage(localID: UUID, in chatID: UUID, with message: Message) async throws {
-        var record = chats[chatID] ?? ChatRecord(
-            id: chatID,
-            title: "Диалог",
-            lastMessagePreview: nil,
-            lastActivity: message.createdAt,
-            unreadCount: 0,
-            typingParticipants: [],
-            participantNames: [],
-            participantCount: 1,
-            messages: []
-        )
+        try requireActive()
+        // An acknowledgement may complete after a deleted chat or session reset.
+        // Never recreate a conversation from an acknowledgement to a discarded send.
+        guard message.id.chatID == chatID,
+              var record = chats[chatID],
+              record.messages.contains(where: {
+                  $0.localID == localID && $0.authorID == message.authorID
+              }) else {
+            return
+        }
         record.replace(localID: localID, with: message)
         chats[chatID] = record
         try persistImmediately()
@@ -138,6 +137,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     public func loadMessages(for chatID: UUID, limit: Int, before messageID: UUID?) async throws -> [Message] {
+        try requireActive()
         guard let record = chats[chatID] else { return [] }
         if let messageID {
             guard let index = record.messages.firstIndex(where: {
@@ -152,6 +152,10 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
 
     public func observeChats() -> AsyncStream<[Chat]> {
         AsyncStream { continuation in
+            guard !isInvalidated else {
+                continuation.finish()
+                return
+            }
             let id = UUID()
             chatStreams[id] = continuation
             continuation.yield(currentChats())
@@ -163,6 +167,10 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
 
     public func observeMessages(for chatID: UUID) -> AsyncStream<Message> {
         AsyncStream { continuation in
+            guard !isInvalidated else {
+                continuation.finish()
+                return
+            }
             let token = UUID()
             messageStreams[chatID, default: [:]][token] = continuation
             continuation.onTermination = { _ in
@@ -172,10 +180,12 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     public func fetchChats(searchQuery: String?) async throws -> [Chat] {
-        currentChats(searchQuery: searchQuery)
+        try requireActive()
+        return currentChats(searchQuery: searchQuery)
     }
 
     public func updateTypingParticipants(_ participants: [String], in chatID: UUID) async throws {
+        try requireActive()
         guard var record = chats[chatID] else { return }
         record.typingParticipants = participants
         chats[chatID] = record
@@ -184,6 +194,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     public func updateStatus(for messageID: UUID, in chatID: UUID, status: MessageStatus) async throws {
+        try requireActive()
         guard var record = chats[chatID] else { return }
         guard let index = record.messages.firstIndex(where: { $0.id.messageID == messageID }) else { return }
         let wasPending = Self.isPending(record.messages[index].status)
@@ -201,6 +212,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     public func updateStatus(forLocalID localID: UUID, in chatID: UUID, status: MessageStatus) async throws {
+        try requireActive()
         guard var record = chats[chatID] else { return }
         guard let index = record.messages.firstIndex(where: { $0.localID == localID }) else { return }
         let wasPending = Self.isPending(record.messages[index].status)
@@ -218,6 +230,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     public func pendingMessages(in chatID: UUID) async throws -> [Message] {
+        try requireActive()
         guard let record = chats[chatID] else { return [] }
         return record.messages.filter { message in
             message.isOutgoing && Self.isPending(message.status)
@@ -225,13 +238,15 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     public func allPendingMessages() async throws -> [Message] {
-        chats.values
+        try requireActive()
+        return chats.values
             .flatMap(\.messages)
             .filter { $0.isOutgoing && Self.isPending($0.status) }
             .sorted(by: Self.sortMessages)
     }
 
     public func purgeMessages(olderThan date: Date) async throws {
+        try requireActive()
         for (chatID, var record) in chats {
             record.messages.removeAll { $0.createdAt < date }
             record.refreshDerivedFields(messagesAreSorted: true)
@@ -245,6 +260,21 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
         chats = [:]
         try persistImmediately()
         broadcastChats()
+    }
+
+    public func invalidate() async throws {
+        isInvalidated = true
+        defer {
+            chatStreams.values.forEach { $0.finish() }
+            chatStreams.removeAll()
+            messageStreams.values.flatMap(\.values).forEach { $0.finish() }
+            messageStreams.removeAll()
+        }
+        try await reset()
+    }
+
+    private func requireActive() throws {
+        guard !isInvalidated else { throw CancellationError() }
     }
 
     private func removeContinuation(for chatID: UUID, token: UUID) {
@@ -293,16 +323,23 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
         return lhs.createdAt < rhs.createdAt
     }
 
-    private func persistState() throws {
-        let directory = storageURL.deletingLastPathComponent()
+    private static func prepareDirectory(_ directory: URL) throws {
         try FileManager.default.createDirectory(
             at: directory,
             withIntermediateDirectories: true,
-            attributes: nil
+            attributes: [.protectionKey: FileProtectionType.complete]
         )
+        var protectedDirectory = directory
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        try protectedDirectory.setResourceValues(resourceValues)
+    }
+
+    private func persistState() throws {
+        try Self.prepareDirectory(storageURL.deletingLastPathComponent())
         let payload = PersistedState(chats: Array(chats.values))
         let data = try encoder.encode(payload)
-        try data.write(to: storageURL, options: .atomic)
+        try data.write(to: storageURL, options: [.atomic, .completeFileProtection])
     }
 
     private func persistImmediately() throws {
@@ -333,6 +370,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
     }
 
     private func broadcastChats() {
+        guard !chatStreams.isEmpty else { return }
         let snapshot = currentChats()
         chatStreams.values.forEach { continuation in
             continuation.yield(snapshot)
@@ -363,6 +401,81 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
         return appSupport
             .appendingPathComponent("MobileMessengerIOS", isDirectory: true)
             .appendingPathComponent("chat-store.json", isDirectory: false)
+    }
+
+    private static func sessionURL(_ namespace: UUID, relativeTo legacyURL: URL) -> URL {
+        legacyURL.deletingLastPathComponent()
+            .appendingPathComponent("sessions", isDirectory: true)
+            .appendingPathComponent(namespace.uuidString, isDirectory: true)
+            .appendingPathComponent("chat-store.json")
+    }
+
+    // Old snapshots have no account ID. Only an outgoing message identifies its owner.
+    static func migrateLegacyOutbox(owner: UUID, namespace: UUID, legacyURL: URL = defaultStorageURL()) throws {
+        let files = FileManager.default
+        let destination = sessionURL(namespace, relativeTo: legacyURL)
+        guard files.fileExists(atPath: legacyURL.path) else { return }
+        let decoder = JSONDecoder.mobileMessengerISO8601()
+        let snapshot = try decoder.decode(PersistedState.self, from: Data(contentsOf: legacyURL))
+        var restored: [UUID: ChatRecord] = [:]
+        if files.fileExists(atPath: destination.path) {
+            let existing = try decoder.decode(PersistedState.self, from: Data(contentsOf: destination))
+            for chat in existing.chats { restored[chat.id] = chat }
+        }
+        var copiedFiles: [URL] = []
+        var importedIDs = Set<Message.Identifier>()
+        for chat in snapshot.chats {
+            var record = restored[chat.id] ?? makeRecord(chatID: chat.id, title: chat.title, lastActivity: chat.lastActivity)
+            let initialCount = record.messages.count
+            let knownIDs = Set(record.messages.map(\.localID))
+            let knownMessages = Set(record.messages.map(\.id))
+            for message in chat.messages where message.authorID == owner && message.id.chatID == chat.id && isPending(message.status) {
+                guard !knownIDs.contains(message.localID), !knownMessages.contains(message.id) else { continue }
+                if message.kind == .text {
+                    importedIDs.insert(message.id)
+                    record.messages.append(message.replacingContent(text: message.text, attachments: []))
+                    continue
+                }
+                // Rebuild the path under Application Support. Sandbox container URLs can change on upgrade.
+                let image = message.kind == .image
+                let directory = legacyURL.deletingLastPathComponent().appendingPathComponent(image ? "pending-images" : "pending-audio")
+                let name = message.localID.uuidString + (image ? ".jpg" : ".m4a")
+                let source = directory.appendingPathComponent(name)
+                guard files.fileExists(atPath: source.path),
+                      try source.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink != true else { continue }
+                let folder = directory.appendingPathComponent(namespace.uuidString, isDirectory: true)
+                try prepareDirectory(folder)
+                let target = folder.appendingPathComponent(name)
+                try Data(contentsOf: source).write(to: target, options: [.atomic, .completeFileProtection])
+                let attachment = MessageAttachment(id: message.localID, kind: image ? .image : .audio, url: nil,
+                                                   localPath: target, fileSize: message.attachments.first?.fileSize)
+                record.messages.append(message.replacingContent(text: message.text, attachments: [attachment]))
+                importedIDs.insert(message.id)
+                copiedFiles.append(source)
+            }
+            if record.messages.count > initialCount {
+                record.refreshDerivedFields()
+                restored[chat.id] = record
+            }
+        }
+        guard !importedIDs.isEmpty else { return }
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        try prepareDirectory(destination.deletingLastPathComponent())
+        let updated = PersistedState(chats: Array(restored.values))
+        try encoder.encode(updated).write(to: destination, options: [.atomic, .completeFileProtection])
+
+        // The source remains recoverable until the new snapshot is committed.
+        let remaining = PersistedState(chats: snapshot.chats.compactMap { original in
+            var chat = original
+            chat.messages.removeAll { $0.authorID == owner && importedIDs.contains($0.id) }
+            guard chat.messages.count != original.messages.count else { return original }
+            guard !chat.messages.isEmpty else { return nil }
+            chat.refreshDerivedFields()
+            return chat
+        })
+        try encoder.encode(remaining).write(to: legacyURL, options: [.atomic, .completeFileProtection])
+        for source in copiedFiles { try files.removeItem(at: source) }
     }
 
     private static func loadState(from url: URL, using decoder: JSONDecoder) -> [UUID: ChatRecord] {
@@ -439,14 +552,28 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
             refreshDerivedFields(messagesAreSorted: true)
         }
 
-        mutating func upsert(messages newMessages: [Message]) {
-            var indexByMessageID: [Message.Identifier: Int] = [:]
-            var indexByLocalID: [UUID: Int] = [:]
+        /// Returns whether this batch changes the pending outbox and must be saved immediately.
+        mutating func upsert(messages newMessages: [Message]) -> Bool {
+            let capacity = messages.count + newMessages.count
+            var indexByMessageID = Dictionary<Message.Identifier, Int>(minimumCapacity: capacity)
+            var indexByLocalID = Dictionary<UUID, Int>(minimumCapacity: capacity)
+            var pendingMessageIDs = Set<Message.Identifier>()
+            var pendingLocalIDs = Set<UUID>()
             for (index, message) in messages.enumerated() {
                 indexByMessageID[message.id] = index
                 indexByLocalID[message.localID] = index
+                if SwiftDataChatStore.isPending(message.status) {
+                    pendingMessageIDs.insert(message.id)
+                    pendingLocalIDs.insert(message.localID)
+                }
             }
 
+            // Preserve the pre-merge identities: acknowledgements can change either ID.
+            let requiresImmediatePersistence = newMessages.contains { message in
+                SwiftDataChatStore.isPending(message.status) ||
+                    pendingMessageIDs.contains(message.id) ||
+                    pendingLocalIDs.contains(message.localID)
+            }
             for message in newMessages {
                 let index = indexByMessageID[message.id] ?? indexByLocalID[message.localID]
                 if let index {
@@ -466,6 +593,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
 
             messages.sort(by: SwiftDataChatStore.sortMessages)
             refreshDerivedFields(messagesAreSorted: true)
+            return requiresImmediatePersistence
         }
 
         mutating func replace(localID: UUID, with message: Message) {
@@ -484,7 +612,11 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
                 lastActivity = lastMessage.createdAt
                 lastMessagePreview = Self.preview(for: lastMessage)
             }
-            unreadCount = messages.filter { !$0.isOutgoing && $0.status != .read }.count
+            unreadCount = messages.reduce(into: 0) { count, message in
+                if !message.isOutgoing && message.status != .read {
+                    count += 1
+                }
+            }
         }
 
         mutating func normalize() {

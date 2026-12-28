@@ -44,7 +44,7 @@ export function MessageList({
     return (
       <div className="flex h-full items-center justify-center px-6 text-center">
         <div>
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[20px] border border-white/10 bg-white/[0.04] text-cyan-100 shadow-[0_18px_40px_rgba(5,12,24,0.22)]">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[20px] border border-white/10 bg-white/[0.04] text-cyan-100">
             <MessageCircleMore className="h-6 w-6" />
           </div>
           <h3 className="mt-4 text-lg font-semibold text-white">

@@ -149,7 +149,7 @@ final class TransportDecodingTests: XCTestCase {
             )
             XCTAssertEqual(
                 request.value(forHTTPHeaderField: "X-Device-Name"),
-                "Mobile Messenger iOS"
+                "Backforth iOS"
             )
         }
     }
@@ -316,6 +316,63 @@ final class TransportDecodingTests: XCTestCase {
         XCTAssertNil(sessionStore.authToken)
     }
 
+    @MainActor
+    func testCredentialRotationIsBoundToCurrentLogin() throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: UUID().uuidString))
+        let tokens = InMemoryTokenStore()
+        let session = SessionStore(tokenStore: tokens, defaults: defaults)
+        let first = UUID()
+        let second = UUID()
+        session.authenticate(with: "first", refreshToken: "first-refresh", userID: first, displayName: "First")
+        let firstGeneration = session.cacheNamespace
+        XCTAssertEqual(session.authRefreshToken, "first-refresh")
+
+        session.authenticate(with: "second", userID: second, displayName: "Second")
+        let secondGeneration = session.cacheNamespace
+        XCTAssertNotEqual(firstGeneration, secondGeneration)
+        XCTAssertNil(session.authRefreshToken)
+        XCTAssertFalse(
+            session.updateCredentials(
+                accessToken: "old-access",
+                refreshToken: "old-refresh",
+                authenticatedUserID: first,
+                generation: firstGeneration
+            )
+        )
+        XCTAssertFalse(
+            session.updateCredentials(
+                accessToken: "wrong-identity",
+                refreshToken: nil,
+                authenticatedUserID: first,
+                generation: secondGeneration
+            )
+        )
+        XCTAssertEqual(session.authToken, "second")
+        XCTAssertTrue(
+            session.updateCredentials(
+                accessToken: "rotated",
+                refreshToken: "rotated-refresh",
+                authenticatedUserID: second,
+                generation: secondGeneration
+            )
+        )
+        XCTAssertEqual(session.authToken, "rotated")
+        XCTAssertEqual(session.authRefreshToken, "rotated-refresh")
+
+        session.logout()
+        session.authenticate(with: "new-login", userID: second, displayName: "Second")
+        XCTAssertFalse(
+            session.updateCredentials(
+                accessToken: "old-login",
+                refreshToken: "old-refresh",
+                authenticatedUserID: second,
+                generation: secondGeneration
+            )
+        )
+        XCTAssertEqual(session.authToken, "new-login")
+        XCTAssertNil(session.authRefreshToken)
+    }
+
     func testServerChatDecodesProductionDTOFields() throws {
         let chatID = try XCTUnwrap(UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEE01"))
         let payload = """
@@ -367,6 +424,20 @@ final class TransportDecodingTests: XCTestCase {
         XCTAssertEqual(message.text, "Привет из websocket")
         XCTAssertEqual(message.messageID, clientMessageID)
         XCTAssertEqual(message.createdAt, expectedDate)
+    }
+
+    func testSharedDecoderHandlesMixedTimestampsAndRecoversAfterInvalidInput() throws {
+        let decoder = JSONDecoder.mobileMessengerISO8601()
+        let mixed = Data(#"["2026-04-24T12:34:56Z","2026-04-24T15:34:56.789+03:00"]"#.utf8)
+        let dates = try decoder.decode([Date].self, from: mixed)
+        XCTAssertEqual(dates.count, 2)
+        XCTAssertEqual(dates[1].timeIntervalSince(dates[0]), 0.789, accuracy: 0.00001)
+        XCTAssertThrowsError(try decoder.decode(Date.self, from: Data(#""invalid""#.utf8))) { error in
+            guard case DecodingError.dataCorrupted = error else {
+                return XCTFail("Expected a corrupted date, got \(error)")
+            }
+        }
+        XCTAssertEqual(try decoder.decode([Date].self, from: mixed), dates)
     }
 
     func testSharedDecoderSupportsISO8601WithoutFractionalSeconds() throws {

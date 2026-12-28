@@ -700,10 +700,7 @@ test("push: telegram notifications are preferred for linked recipients", async (
   const firstTelegramDelivery = fakeTelegramBotService.deliveries[0];
   assert.ok(firstTelegramDelivery);
   assert.equal(firstTelegramDelivery.chatId, "telegram-chat-1");
-  assert.match(
-    firstTelegramDelivery.text,
-    /Новое сообщение в Mobile Messenger/,
-  );
+  assert.match(firstTelegramDelivery.text, /Новое сообщение в «Backforth»/);
   assert.doesNotMatch(firstTelegramDelivery.text, /Author/);
   assert.doesNotMatch(
     firstTelegramDelivery.text,

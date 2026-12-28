@@ -55,7 +55,7 @@ export function LocationMap({
       myLocation.longitude != null ? (
         <Marker
           position={[myLocation.latitude, myLocation.longitude]}
-          icon={buildMarker("YOU", "linear-gradient(135deg,#22c55e,#0ea5e9)")}
+          icon={buildMarker("YOU", "#15803d")}
         >
           <Popup>
             <div className="min-w-[220px] space-y-3 p-4">
@@ -77,10 +77,7 @@ export function LocationMap({
         <Marker
           key={contact.userID}
           position={[contact.latitude, contact.longitude]}
-          icon={buildMarker(
-            initials(contact.displayName),
-            "linear-gradient(135deg,#f59e0b,#0ea5e9)",
-          )}
+          icon={buildMarker(initials(contact.displayName), "#2563eb")}
         >
           <Popup>
             <div className="min-w-[240px] space-y-3 p-4">

@@ -88,18 +88,12 @@ struct ProfileView: View {
                 Spacer(minLength: 16)
 
                 Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [AppTheme.primary.opacity(0.95), AppTheme.aqua.opacity(0.72)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                    .fill(Color(uiColor: .tertiarySystemFill))
                     .frame(width: 88, height: 88)
                     .overlay {
                         Text(viewModel.initials)
-                            .font(.system(size: 28, weight: .bold, design: .rounded))
-                            .foregroundStyle(.white)
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(.secondary)
                     }
             }
 

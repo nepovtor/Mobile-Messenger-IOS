@@ -1,5 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { initializeSessionCoordinator } from "@/app/sessionCoordinator";
+import {
+  logoutUserSession,
+  initializeSessionCoordinator,
+} from "@/app/sessionCoordinator";
 import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
 import { Card } from "@/components/ui/Card";
 import { Spinner } from "@/components/ui/Spinner";
@@ -12,6 +15,11 @@ import { pushStore } from "@/features/push/model/pushStore";
 
 const AdminLoginPage = lazy(async () => ({
   default: (await import("@/features/admin/ui/AdminLoginPage")).AdminLoginPage,
+}));
+
+const MatrixCallbackPage = lazy(async () => ({
+  default: (await import("@/features/chat/matrix/MatrixCallbackPage"))
+    .MatrixCallbackPage,
 }));
 
 const MapPage = lazy(async () => ({
@@ -32,7 +40,6 @@ initializeSessionCoordinator();
 function RouteFallback() {
   return (
     <div className="app-page app-page--workspace flex items-center justify-center px-4 text-slate-200">
-      <div className="app-grid-fade" />
       <Card className="app-shell relative z-10 flex items-center gap-3 px-5 py-4">
         <Spinner />
         Загружаем экран…
@@ -45,7 +52,13 @@ export default function App() {
   const navigate = useNavigate();
   const [sessionsRestored, setSessionsRestored] = useState(false);
   const [pushInitialized, setPushInitialized] = useState(false);
-  const { restoreSession, isAuthenticated: isUserAuthenticated } = authStore();
+  const {
+    restoreSession,
+    isAuthenticated: isUserAuthenticated,
+    logoutPending,
+    logoutError,
+  } = authStore();
+  const [logoutBusy, setLogoutBusy] = useState(false);
   const {
     restoreSession: restoreAdminSession,
     isAuthenticated: isAdminAuthenticated,
@@ -84,10 +97,15 @@ export default function App() {
   }, [isUserAuthenticated, sessionsRestored]);
 
   useEffect(() => {
-    if (sessionsRestored && pushInitialized && isUserAuthenticated) {
+    if (
+      sessionsRestored &&
+      pushInitialized &&
+      isUserAuthenticated &&
+      !logoutPending
+    ) {
       void pushStore.getState().syncForAuthenticatedUser();
     }
-  }, [isUserAuthenticated, pushInitialized, sessionsRestored]);
+  }, [isUserAuthenticated, pushInitialized, sessionsRestored, logoutPending]);
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) {
@@ -124,8 +142,37 @@ export default function App() {
     return <RouteFallback />;
   }
 
+  if (logoutPending) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-5 p-6">
+        <h1 className="text-xl font-medium">Выход не завершён</h1>
+        <p role="status">
+          {logoutError ??
+            "Завершаем выход из приложения. Переписка заблокирована."}
+        </p>
+        <button
+          disabled={logoutBusy}
+          onClick={() => {
+            setLogoutBusy(true);
+            void logoutUserSession().finally(() => setLogoutBusy(false));
+          }}
+        >
+          {logoutBusy ? "Проверяем…" : "Повторить выход"}
+        </button>
+      </main>
+    );
+  }
+
   return (
     <Routes>
+      <Route
+        path="/matrix/callback"
+        element={
+          <Suspense fallback={<RouteFallback />}>
+            <MatrixCallbackPage />
+          </Suspense>
+        }
+      />
       <Route
         path="/"
         element={
