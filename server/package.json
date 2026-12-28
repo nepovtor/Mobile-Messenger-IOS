@@ -1,7 +1,7 @@
 {
   "name": "mobile-messenger-backend",
   "version": "0.1.0",
-  "description": "Minimal backend scaffold for Mobile Messenger iOS client integration",
+  "description": "NestJS API and WebSocket backend for Mobile Messenger iOS and web clients",
   "license": "MIT",
   "type": "commonjs",
   "scripts": {
@@ -33,13 +33,13 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1028.0",
     "@aws-sdk/s3-request-presigner": "^3.1028.0",
-    "@nestjs/common": "11.2.7",
-    "@nestjs/core": "11.2.7",
+    "@nestjs/common": "11.2.11",
+    "@nestjs/core": "11.2.11",
     "@nestjs/jwt": "^11.0.2",
-    "@nestjs/platform-express": "11.2.7",
-    "@nestjs/platform-ws": "11.2.7",
+    "@nestjs/platform-express": "11.2.11",
+    "@nestjs/platform-ws": "11.2.11",
     "@nestjs/typeorm": "^11.0.1",
-    "@nestjs/websockets": "11.2.7",
+    "@nestjs/websockets": "11.2.11",
     "@types/web-push": "^3.6.4",
     "argon2": "0.45.1",
     "bcryptjs": "^3.0.2",
@@ -57,7 +57,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@nestjs/testing": "11.2.7",
+    "@nestjs/testing": "11.2.11",
     "@types/express": "^4.17.21",
     "@types/node": "^20.12.7",
     "@types/pg": "^8.23.1",

@@ -48,7 +48,7 @@ The Swift package manifest pins a checksum for its XCFramework. The iOS
 `MatrixClientFactory` requires HTTPS and passes a random 32-byte Keychain key
 to the official encrypted SQLite store. The web startup requires HTTPS (or
 development loopback), a caller-supplied 32-byte IndexedDB wrapping key and a
-cross-tab Web Lock. Neither helper is connected to user messaging yet. The web
+cross-tab Web Lock. As of 2026-11-21 the Web workspace has OAuth, SDK timeline and encrypted outbox integration in source; the native workspace also has OAuth/restore/sync/timeline source integration, with Xcode simulator tests (94) and Release build passing; cross-platform runtime acceptance is still pending. Real-stack acceptance of the new workspace remains open. The web
 key must come from an approved interactive unlock/recovery flow; it cannot be
 persisted in `localStorage`, an ordinary cookie or a backend table. The iOS
 Keychain item is device-only; loss of that item makes the existing local store
@@ -168,3 +168,7 @@ release gates.
 
 No production database, homeserver, account or deployment was changed by this
 decision or SDK spike.
+
+### November Web workspace
+
+Current implementation and acceptance limits are tracked in [the implementation plan](IMPLEMENTATION_PLAN_2026-11-20.md). Serve the SPA with history fallback for `/matrix/callback`, and register **that exact origin and path** as the public MAS client's redirect URI. Keep authentication on the separately configured issuer origin. The prepared staging registration now uses this callback path; the existing staging proxy is an infrastructure fixture and does not serve the product SPA or its full login/chat API. Product UI acceptance therefore needs an isolated SPA deployment and explicit API routing; the infrastructure smoke test alone is insufficient.

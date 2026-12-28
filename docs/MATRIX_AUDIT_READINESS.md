@@ -1,6 +1,6 @@
 # Matrix audit evidence and remaining release gates
 
-Date: 2026-10-06. Branch: `feat/matrix-e2ee-migration`.
+Baseline: 2026-10-06, `feat/matrix-e2ee-migration`. Updated: 2026-11-21, `work/e2ee-workflows-unslop-20261120`.
 **Implementation is incomplete; production E2EE is not approved.**
 This document is preparation for an external review, not an independent audit.
 
@@ -110,7 +110,7 @@ retention/backup inventory; no production purge is authorized by this change.
 
 These checks do not prove iOS↔Web interoperability or browser cookie behavior.
 
-Latest local results: backend **154/154**, Web **91/91**, bridge **1 configuration
+Historical migration-branch results (not a verification of the November changes): backend **154/154**, Web **91/91**, bridge **1 configuration
 and 15 integration tests**, lifecycle/plaintext PostgreSQL **25/25**, staging
 configuration **6/6**, synchronized **81-operation** OpenAPI contract, Web/backend
 lint/format/build and iOS Release simulator build. The pinned real Matrix stack
@@ -125,7 +125,7 @@ and an external audit were not performed.
    Verify the pinned provider/SDK/image versions and SBOM against their advisories.
 2. Finish real iOS and Web OIDC login, secure token vault/Keychain, long-running
    sync, SDK timeline routing, idempotent send/retry, session refresh and logout.
-   Current SDK store helpers remain disconnected from product messaging.
+   The Web workspace is now connected in source; the native workspace now has source integration for OAuth/restore/sync/timeline and all chat entry routes, and its current Xcode simulator build/tests now pass; real cross-platform UI acceptance is still open. November browser behavior needs real-stack acceptance.
 3. Implement SAS/cross-signing verification, identity-change warnings, recovery/
    secret storage and usable lost-key behavior. Audit key-sharing policy and
    malicious homeserver/device-list/membership races.
@@ -140,3 +140,13 @@ and an external audit were not performed.
    strict group PCS guarantee. Approve plaintext/backup retention and migration.
 7. Commission an external cryptographic/deployment audit and resolve its findings
    before any production traffic. No auditor was contacted by this implementation.
+
+## November implementation checkpoint
+
+See [the six-stage implementation plan](IMPLEMENTATION_PLAN_2026-11-20.md) for current results and unchecked acceptance gates. The new Web route uses the official SDK, OAuth/PKCE with in-memory state, an encrypted IndexedDB session vault and a per-device Web Lock. Local pending text is stored inside that vault before delivery; retries retain their transaction ID. Discovery is pinned on every metadata response, including SDK refresh/logout discovery. Recovery refuses to bootstrap a new identity when existing private signing keys are inaccessible or missing from secret storage.
+
+Unit/component tests cover these boundaries with controlled doubles; they do not replace testing real MAS, the Rust crypto store, device verification or iOS interoperability. Existing signing identities and plaintext history are not reset or migrated automatically. No deployment or production-data operation was performed.
+
+Native source checkpoint: the app uses a single Matrix workspace per Nest session, a fenced `ClientSessionDelegate` in Keychain, encrypted per-device SQLite, explicit identity-based key sharing and disabled automatic cross-signing setup. Legacy chat screens are instantiated only after the metadata endpoint explicitly reports Matrix disabled. Native registration is separate from Web/admin. SDK send-queue restart/membership behavior, OAuth metadata/session lifecycle, first-device setup, SAS and actual iOS↔Web traffic still require review and runtime acceptance. Syntax/project parsing is not a native build.
+
+CI checkpoint `a4d697d` (2026-11-21): iOS 94/94 plus Release simulator build, Web 115/115, backend 155/155, migrated PostgreSQL checks, OTP/OIDC/MAS/Synapse smoke, container and secret scan passed in [run #255](https://github.com/nepovtor/Mobile-Messenger-IOS/actions/runs/44902469682). The native Keychain test required an ad-hoc-signed simulator test host; its initial unsigned-host failure was resolved by signing the test build. This does not prove physical-device Keychain/backup behavior or real iOS↔Web messaging. CodeQL and dependency-review were skipped by workflow conditions. No independent audit is implied.

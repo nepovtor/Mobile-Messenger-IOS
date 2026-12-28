@@ -16,23 +16,30 @@ public final class SessionStore: ObservableObject {
         static let tokenKey = "auth.token"
         static let userIDKey = "auth.user_id"
         static let displayNameKey = "auth.display_name"
+        static let logoutPendingKey = "auth.logout_pending"
+        static let cacheNamespaceKey = "auth.cache_namespace"
     }
 
+    @Published public private(set) var isLogoutPending: Bool
     @Published public private(set) var state: State
-    // Changes on explicit login/logout, not on token rotation or profile edits.
-    private(set) var authenticationGeneration = UUID()
+    public private(set) var cacheNamespace: UUID
+    public var sessionBoundaryHandler: (() -> Void)?
     private let tokenStore: TokenStore
     private let defaults: UserDefaults
 
     public init(tokenStore: TokenStore, defaults: UserDefaults = .standard) {
         self.tokenStore = tokenStore
         self.defaults = defaults
+        isLogoutPending = defaults.bool(forKey: Constants.logoutPendingKey)
+        cacheNamespace = defaults.string(forKey: Constants.cacheNamespaceKey)
+            .flatMap(UUID.init(uuidString:)) ?? UUID()
 
         if let token = tokenStore.retrieveToken(),
            let storedUserID = defaults.string(forKey: Constants.userIDKey),
            let userID = UUID(uuidString: storedUserID),
            let displayName = defaults.string(forKey: Constants.displayNameKey) {
             state = .authenticated(token: token, userID: userID, displayName: displayName)
+            defaults.set(cacheNamespace.uuidString, forKey: Constants.cacheNamespaceKey)
             updateCurrentUser(userID: userID, displayName: displayName)
         } else {
             state = .unauthenticated
@@ -46,11 +53,10 @@ public final class SessionStore: ObservableObject {
         userID: UUID,
         displayName: String
     ) {
-        authenticationGeneration = UUID()
-        // A fresh login without a refresh token must never inherit one.
-        if refreshToken == nil {
-            tokenStore.clear()
-        }
+        guard !isLogoutPending else { return }
+        cacheNamespace = UUID()
+        defaults.set(cacheNamespace.uuidString, forKey: Constants.cacheNamespaceKey)
+        tokenStore.clear()
         tokenStore.store(token: token)
         if let refreshToken {
             tokenStore.store(refreshToken: refreshToken)
@@ -59,15 +65,31 @@ public final class SessionStore: ObservableObject {
         defaults.set(displayName, forKey: Constants.displayNameKey)
         updateCurrentUser(userID: userID, displayName: displayName)
         state = .authenticated(token: token, userID: userID, displayName: displayName)
+        sessionBoundaryHandler?()
+    }
+
+    /// Retain the Keychain refresh credential until the server acknowledges
+    /// revocation. Invalidate all messaging work immediately, including on retry.
+    public func beginLogout() {
+        guard !isLogoutPending else { return }
+        defaults.set(true, forKey: Constants.logoutPendingKey)
+        isLogoutPending = true
+        cacheNamespace = UUID()
+        defaults.set(cacheNamespace.uuidString, forKey: Constants.cacheNamespaceKey)
+        sessionBoundaryHandler?()
     }
 
     public func logout() {
-        authenticationGeneration = UUID()
+        defaults.removeObject(forKey: Constants.logoutPendingKey)
+        isLogoutPending = false
+        cacheNamespace = UUID()
+        defaults.removeObject(forKey: Constants.cacheNamespaceKey)
         tokenStore.clear()
         defaults.removeObject(forKey: Constants.userIDKey)
         defaults.removeObject(forKey: Constants.displayNameKey)
         resetCurrentUser()
         state = .unauthenticated
+        sessionBoundaryHandler?()
     }
 
     public func updateDisplayName(_ displayName: String) {
@@ -106,7 +128,7 @@ public final class SessionStore: ObservableObject {
         authenticatedUserID: UUID,
         generation: UUID
     ) -> Bool {
-        guard generation == authenticationGeneration,
+        guard !isLogoutPending, generation == cacheNamespace,
               case let .authenticated(_, userID, displayName) = state,
               userID == authenticatedUserID else {
             return false

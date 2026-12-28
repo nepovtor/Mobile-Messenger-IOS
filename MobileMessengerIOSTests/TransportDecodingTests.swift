@@ -324,11 +324,11 @@ final class TransportDecodingTests: XCTestCase {
         let first = UUID()
         let second = UUID()
         session.authenticate(with: "first", refreshToken: "first-refresh", userID: first, displayName: "First")
-        let firstGeneration = session.authenticationGeneration
+        let firstGeneration = session.cacheNamespace
         XCTAssertEqual(session.authRefreshToken, "first-refresh")
 
         session.authenticate(with: "second", userID: second, displayName: "Second")
-        let secondGeneration = session.authenticationGeneration
+        let secondGeneration = session.cacheNamespace
         XCTAssertNotEqual(firstGeneration, secondGeneration)
         XCTAssertNil(session.authRefreshToken)
         XCTAssertFalse(

@@ -1,139 +1,184 @@
-# Isolated TLS staging (not deployed)
+# Matrix E2EE migration decision
 
-The owner approved these temporary test endpoints on `164.92.182.43`:
+Decision date: 2026-10-06. Status: **implementation in progress; production E2EE blocked**.
 
-- `matrix-staging.164-92-182-43.sslip.io` — Synapse
-- `mas-staging.164-92-182-43.sslip.io` — MAS
-- `oidc-staging.164-92-182-43.sslip.io` — OTP OIDC bridge
+The product owner selected a Matrix-compatible transport and explicitly accepted
+revisiting the former group post-compromise-security (PCS) requirement. The
+existing phone OTP login must remain, with a separate OIDC bridge upstream of
+Matrix Authentication Service (MAS). This is an architecture decision, not a
+claim that the current messenger encrypts messages.
 
-The server name is **temporary and immutable**. Never migrate real users into
-this homeserver or reuse its signing keys/volumes for production. Production
-requires a new homeserver on an owned domain. No production traffic, databases,
-accounts, backups, credentials or existing virtual hosts are used here.
+## Protocol boundary
 
-## Current deployment blocker
+Use a self-hosted Matrix homeserver (Synapse) for room state, device lists,
+to-device messages, sync, media and encrypted event delivery. Use MAS for
+Matrix authentication and an independently reviewed OIDC provider backed by
+the existing OTP-authenticated user identity. The NestJS server remains the
+authority for legacy account/profile/product features during migration. It
+must not translate legacy plaintext into Matrix ciphertext, hold Matrix
+private keys, manufacture Matrix access tokens, or implement Olm/Megolm.
 
-SSH access to `master_qpbugepnam@164.92.182.43` was verified with the owner's
-credentials. Read-only checks found Debian 12, the existing Nginx/root-owned
-configuration and active application listeners. Docker/Podman are absent and
-`sudo -l` explicitly rejects this account. The prepared stack therefore cannot
-be deployed by this account: it requires Docker and administrative control over
-new Nginx virtual hosts/certificate renewal. A separate VM with those capabilities
-or an administrator-managed installation is needed. No package, virtual host,
-production database or service was changed remotely; no certificate was requested.
-The supplied credential is never written into the repository or configuration.
+The web client uses the official `matrix-js-sdk` Rust/WASM crypto path. The
+iOS client uses the official `MatrixRustSDK` Swift package. Matrix room IDs,
+membership and cryptographic device identities are separate from existing
+NestJS chat IDs, server `membership_epoch`, and custom prekey/envelope rows.
+Do not submit Matrix events through `/encrypted-messages`: that API is not a
+Matrix Client-Server API and lacks its key-query, to-device, sync, room-state
+and signing semantics. The NestJS endpoint now rejects `matrix` protocol
+labels to make that transport boundary explicit.
 
+Matrix's Megolm group sessions do not provide the project's previous strict
+PCS guarantee after a compromised group session until new session keys are
+distributed. Room membership changes require new outbound sessions and
+withholding old room keys from removed members; a server-side membership epoch
+alone does not prove either. This limitation must be part of the product
+security claim and an independent design review.
 
-## Generated configuration
+## Reproducible dependency spike
 
-Run on a Linux host with an unused `172.30.245.0/24` Docker subnet, Docker Compose,
-Node.js 22+, OpenSSL, Nginx and Certbot. Use the checked-out repository as the build
-source. The output must be outside the repository and must not already exist:
+| Component | Pinned version | Verified here | Remaining gate |
+| --- | --- | --- | --- |
+| `matrix-js-sdk` | 43.0.0 in `web/package-lock.json` | React/Vite TypeScript production build and browser bundle; Rust crypto wrapper tests | Real homeserver sync, recovery, device verification and interop |
+| `MatrixRustSDK` Swift package | 26.10.02 tag, resolved commit `55650a2320cc6e3264c1d5508a5094f8dd7e51a5` | Xcode 26.3 iOS simulator build and 85 tests | Authenticated session restore, room/timeline integration and interop |
+| Synapse | 1.162.0, image digest `sha256:6b84a7bbac36f080b2d2e51e0289cf1b08b349598ea44a558df38d558f2c2311` | Password and OTP/MAS-authenticated encrypted room roundtrips on disposable PostgreSQL | Reviewed TLS deployment, restore/revocation and client acceptance tests |
+| MAS | 1.26.0, image digest `sha256:e089f1048a1d4a9a492ed17b9fe759100f1bd619407b001f5927928d88b780c4` | Real upstream OTP/OIDC login, UUID localpart, admin session revocation and fresh-OTP re-admission | Reviewed device mapping/restore, TLS and production operations |
+| OTP OIDC bridge | `oidc-provider` 9.12.2, `pg` 8.23.1, exact lockfile | Real NestJS OTP and PostgreSQL tests; signature/claims/S256/CSRF/restart/concurrency; full MAS/Synapse encrypted SDK roundtrip | Independent identity/lifecycle review, browser/iOS login, key rotation and restore |
 
-```sh
-python3 ops/matrix-staging/generate.py --output /srv/mm-matrix-staging
-```
+The Swift package manifest pins a checksum for its XCFramework. The iOS
+`MatrixClientFactory` requires HTTPS and passes a random 32-byte Keychain key
+to the official encrypted SQLite store. The web startup requires HTTPS (or
+development loopback), a caller-supplied 32-byte IndexedDB wrapping key and a
+cross-tab Web Lock. As of 2026-11-21 the Web workspace has OAuth, SDK timeline and encrypted outbox integration in source; the native workspace also has OAuth/restore/sync/timeline source integration, with current Xcode/runtime verification still pending. Real-stack acceptance of the new workspace remains open. The web
+key must come from an approved interactive unlock/recovery flow; it cannot be
+persisted in `localStorage`, an ordinary cookie or a backend table. The iOS
+Keychain item is device-only; loss of that item makes the existing local store
+unreadable. All Matrix tokens/sessions need a separate lifecycle review.
 
-This creates distinct PostgreSQL databases and nonsuperuser owners, isolated
-volumes, independent random credentials, separate bridge/MAS RSA signing keys,
-strict UUID localpart import, disabled password/registration/demo login,
-nonpublic MAS admin API and loopback published ports. The NestJS replica enables
-`E2EE_REQUIRED=true` and the durable revocation worker. The public Nginx hosts
-allow only loopback, the host and the dedicated staging Docker network by
-default. Add individual integration tester IPs explicitly. OIDC/admin API tokens,
-callback queries and OTP request paths are excluded from Nginx access logs.
-Do not broaden the allowlist to enable user traffic.
+`Scripts/test-matrix-web-smoke.sh` starts a disposable Synapse container bound
+only to loopback, registers random test accounts, creates an encrypted room
+through the official Web SDK, and asserts that Bob decrypts Alice's ciphertext
+event. It deletes the container, database and test credentials on exit. It uses
+temporary password login and in-memory crypto stores solely to exercise the
+protocol; it is **not** the product's OTP/OIDC flow or an iOS↔Web acceptance
+test. The CI Web job runs this harness on Node.js 22.
 
-File ownership matters on Linux. The generated files are mode 0600 and directories
-0700. After reviewing the generated files, assign the service directories:
+Sources: [Matrix JS SDK crypto initialization](https://github.com/matrix-org/matrix-js-sdk/tree/v43.0.0#end-to-end-encryption-support),
+[official Swift package](https://github.com/matrix-org/matrix-rust-components-swift/tree/26.10.02),
+[Synapse release](https://github.com/element-hq/synapse/releases/tag/v1.162.0),
+[MAS release](https://github.com/element-hq/matrix-authentication-service/releases/tag/v1.26.0),
+[MAS upstream OIDC](https://element-hq.github.io/matrix-authentication-service/setup/sso.html),
+[Synapse MAS integration](https://element-hq.github.io/matrix-authentication-service/setup/homeserver.html).
 
-```sh
-sudo chown -R 999:999 /srv/mm-matrix-staging/postgres
-sudo chown -R 1000:1000 /srv/mm-matrix-staging/backend /srv/mm-matrix-staging/oidc /srv/mm-matrix-staging/mas /srv/mm-matrix-staging/synapse
-```
+## OTP/OIDC integration implemented
 
-Verify the pinned PostgreSQL image's `id postgres` before using UID 999. Host
-root/deployment access is needed for configuration; do not make secrets readable
-to everyone to work around a permission error. Never run `docker compose config`
-without `--quiet` in captured logs: rendered env values contain credentials.
+The separate [OIDC bridge](../oidc-bridge/README.md) uses the supported official
+`oidc-provider` authorization server; NestJS does not implement the OIDC protocol.
+The backend service boundary `/api/auth/oidc/{request,verify,account}` is disabled
+by default and requires an independent 256-bit service secret. Browser requests
+and ordinary NestJS JWTs do not authorize those routes. OTP consumption,
+authorization checks and rate limits share the existing AuthService. Verification
+returns only the existing immutable UUID and authentication time, without NestJS
+sessions/tokens, a phone number or debug OTP. Existing contact-only legacy accounts
+retain their UUID.
 
-The OTP provider is deliberately unavailable until a **sandbox-only** SMS
-provider is configured in `backend/runtime.env`. There are no demo accounts or
-fixed OTPs. Legacy S3 has no backing storage and its endpoints are not published;
-Matrix encrypted attachments use Synapse media. This is a release gate, not a
-functional SMS/media deployment claim. The Web callback is registered for future
-product integration; no Web/iOS OIDC UI is deployed by this configuration.
+The bridge registers only the confidential MAS client with an exact callback;
+it requires code flow, S256 PKCE, query response mode, an exact Origin, signed
+interaction cookies and a one-use CSRF nonce. It uses encrypted private PostgreSQL
+artifacts, hashed/index-bound identifiers, conditional atomic code consumption,
+checked TTLs and a durable rate limit shared between bridge instances. It rechecks
+active backend accounts before OIDC token issuance and userinfo. A review also
+found and fixed stale account saves which could overwrite an administrator's
+concurrent block during ordinary or OIDC login; updates now touch only intended
+columns and check active status at the timestamp write.
 
-## TLS without changing the existing site
+`Scripts/test-oidc-bridge.sh` runs a disposable PostgreSQL 16 database with real
+NestJS migrations and HTTP OTP/OIDC exchanges. On Node.js 22 LTS it passed one
+configuration test and all 14 integration tests, including restart recovery,
+ID-token signature/issuer/audience/nonce, blocking after OTP, CSRF, wrong PKCE,
+storage tampering and concurrent authorization-code redemption. Exactly one of
+eight simultaneous HTTP code exchanges succeeds; storage-level contention also
+tests 24 concurrent consumers. Backend verification passed 149 tests; Web passed
+91 tests; iOS simulator passed 85 tests. Formatting/lint/build and the synchronized
+77-operation OpenAPI contract also passed.
 
-1. Inspect DNS and existing listeners/configuration. The three A records must
-   resolve to `164.92.182.43`; inspect AAAA records too. Ensure temporary sslip.io
-   issuance is permitted and certificate rate limits are not exhausted.
-2. Add `nginx-http.conf` as a **new**, uniquely named staging virtual-host file,
-   create `/var/lib/mm-matrix-staging-acme`, then run `nginx -t` and reload only
-   if the test succeeds. Keep the existing Cloudways application virtual host.
-3. Request a named certificate with the webroot plugin. First use Let's Encrypt's
-   test environment with `--dry-run`, then issue once without it. Supply the
-   operator's actual ACME contact address; no email is assumed by this project:
+`node oidc-bridge/scripts/matrix-stack-smoke.mjs` starts the pinned bridge, MAS,
+Synapse and PostgreSQL with synthetic accounts, random temporary credentials,
+component-specific database roles and loopback published ports. It passed actual
+OTP -> OIDC -> MAS -> Synapse login for two devices, checks Matrix IDs derived from
+their original NestJS UUIDs, and completes an official-SDK encrypted room exchange.
+The recipient decrypts the message; the raw homeserver event contains ciphertext
+without its body. MAS imports a required UUID-derived localpart with
+`on_conflict=fail`, never an automatic link based on phone/name. Temporary files,
+containers and the generated test image are removed on exit.
 
-```sh
-sudo certbot certonly --webroot -w /var/lib/mm-matrix-staging-acme \
-  --cert-name mm-matrix-isolated-staging \
-  -d matrix-staging.164-92-182-43.sslip.io \
-  -d mas-staging.164-92-182-43.sslip.io \
-  -d oidc-staging.164-92-182-43.sslip.io \
-  --dry-run
-```
+This is a test deployment and protocol proof. The HTTP loopback issuer and MAS
+`discovery_mode=insecure` are deliberately restricted to the disposable harness;
+the bridge rejects these settings in production. No production configuration,
+database, account, deployment or plaintext-retention setting was changed.
 
-4. Start only the dedicated PostgreSQL service to create its Docker network:
+The next lifecycle increment adds transactional MAS revocation and immutable
+room registration with the existing plaintext fence. See
+[audit evidence and limits](./MATRIX_AUDIT_READINESS.md) and the
+[isolated sslip.io TLS staging runbook](../ops/matrix-staging/README.md).
+The real stack test now rejects the blocked user's old Matrix access/refresh
+tokens, preserves a second user's session, and admits fresh OTP after account
+reactivation/quarantine; reactivation alone never restores old tokens.
+A revocation-time fence also invalidates old upstream authorization codes and
+opaque tokens, including after browser reauthentication. Any Nest user/device
+revocation conservatively revokes all Matrix sessions. MAS failures return pending
+503; the global logout/recovery UI still needs integration. Signed upstream tokens
+require a 360-second quarantine before automatic fresh-OTP unlock.
 
-```sh
-sudo docker compose -f /srv/mm-matrix-staging/compose.json config --quiet
-sudo docker compose -f /srv/mm-matrix-staging/compose.json up -d postgres
-sudo docker compose -f /srv/mm-matrix-staging/compose.json build backend oidc
-sudo docker compose -f /srv/mm-matrix-staging/compose.json run --rm backend node node_modules/typeorm/cli.js -d dist/database/data-source.js migration:run
-sudo docker compose -f /srv/mm-matrix-staging/compose.json run --rm oidc node src/migrate.mjs
-```
+**Deployment blocker:** SSH access on the supplied Cloudways account was verified,
+but Docker/Podman are absent and sudo is explicitly denied. No packages, virtual
+hosts, databases or production services were changed remotely. Generated staging
+configurations passed local Compose/MAS/Synapse/Nginx checks; no Lets Encrypt
+certificate or remote Matrix service exists yet. Actual product chats, recovery,
+verification, groups/attachments, backup retention and external audit remain
+release gates.
 
-5. Replace **only the new staging** virtual-host file with `nginx-tls.conf`, test
-   with `nginx -t`, then reload. Its private admin listener binds the staging
-   gateway `172.30.245.1:18443` and loopback only, and permits the backend's IP
-   `172.30.245.12`. The public MAS host rejects `/api/admin/`; Synapse rejects
-   admin/federation routes. The bridge reaches only its secret-protected OTP
-   boundary via a TLS relay allowed exclusively from `172.30.245.13`.
-6. Start `backend oidc mas synapse`. Configure Certbot's deploy hook to run
-   `nginx -t && systemctl reload nginx`; check `certbot renew --dry-run` and the
-   system's renewal timer. Never stop the production web server for issuance.
-7. Run `verify-tls.sh` from an allowlisted test address. Check issuer/JWKS,
-   Matrix auth metadata, denied admin/legacy/federation routes, OTP callback,
-   encrypted event bodies, revocation, and backup/restore with **synthetic**
-   accounts. A full iOS↔Web acceptance test remains required.
+## Required work before the first encrypted product message
 
-The local verification script checks certificate hostname/trust/expiry using
-ordinary HTTPS; it never uses `curl -k`, obtains tokens or creates user accounts.
-Staging backups must be encrypted separately; a restore must replay pending
-revocations before admitting login. Database snapshots must not silently revive
-finished sessions or consumed OIDC grants.
+1. Complete the bridge release gates: coordinated NestJS/OIDC/MAS logout,
+   account/device revocation and backchannel logout; key rotation/storage-key
+   migration and restore; real browser/iOS login. Independently review the
+   tested UUID mapping and account collision handling.
+2. Promote the tested disposable Synapse/MAS/PostgreSQL stack to a separately
+   reviewed deployment configuration: TLS/proxy, signing secrets, backup/restore,
+   rate limits, federation policy, runtime roles and nonpublic admin endpoints.
+3. Complete web and iOS login, secure session storage, crypto-store restore,
+   secret storage/recovery, cross-signing, device verification and visible
+   identity-change warnings. Do not send into a room until the clients confirm
+   encryption and the intended membership/device policy.
+4. Implement a reviewed mapping and migration from each NestJS chat to a Matrix
+   encrypted room. Freeze legacy writes first; preserve a distinct legacy read
+   state. Move text, edits, redactions, reactions, attachments, voice, location
+   and sensitive system events through the Matrix clients, never through
+   server-readable previews or the old media endpoint.
+5. Run iOS-to-web and web-to-iOS interoperability against a disposable Matrix
+   deployment: first contact, offline/out-of-order delivery, duplicate and
+   tampered events, identity changes, multi-device, revoked devices, group
+   membership changes, encrypted attachments, recovery and loss of keys.
+6. Inventory and retire legacy plaintext with an approved backup/restore and
+   retention procedure. The existing database trigger also blocks ordinary
+   deletion after per-chat E2EE enablement, so purge requires a separately
+   reviewed maintenance path that never reopens plaintext writes.
+7. Obtain independent cryptographic and deployment reviews. Keep
+   `E2EE_REQUIRED=true` and fail closed until all release gates pass.
 
-## Validation
+No production database, homeserver, account or deployment was changed by this
+decision or SDK spike.
 
-```sh
-python3 -m unittest discover -s ops/matrix-staging -p 'test_*.py'
-Scripts/test-matrix-lifecycle.sh
-node oidc-bridge/scripts/matrix-stack-smoke.mjs
-```
+### November Web workspace
 
-`ops/matrix-staging/validate-local.sh` additionally runs Compose validation,
-the pinned MAS configuration checker, the pinned Synapse configuration loader and
-Nginx syntax checking with a disposable self-signed certificate. Only the host's
-private bridge listen address is omitted inside the validation container. This
-certificate is not deployed or used for client trust. The original configuration
-must still pass the target host's `nginx -t`.
+Current implementation and acceptance limits are tracked in [the implementation plan](IMPLEMENTATION_PLAN_2026-11-20.md). Serve the SPA with history fallback for `/matrix/callback`, and register **that exact origin and path** as the public MAS client's redirect URI. Keep authentication on the separately configured issuer origin. The prepared staging registration now uses this callback path; the existing staging proxy is an infrastructure fixture and does not serve the product SPA or its full login/chat API. Product UI acceptance therefore needs an isolated SPA deployment and explicit API routing; the infrastructure smoke test alone is insufficient.
 
-The first command validates isolation, permissions, identity/credential separation,
-proxy restrictions and the bridge's real production config validator. The other
-commands use disposable databases/services. This is not an independent audit.
-
-References: [Certbot webroot and renewal](https://eff-certbot.readthedocs.io/en/stable/using.html),
-[MAS 1.26 reverse proxy configuration](https://github.com/element-hq/matrix-authentication-service/blob/v1.26.0/docs/setup/reverse-proxy.md),
-[MAS 1.26 admin API](https://github.com/element-hq/matrix-authentication-service/blob/v1.26.0/docs/topics/admin-api.md).
+The generated MAS config now includes a separate public native client:
+`01K6Y0TP000000000000000004`, redirect `mobilemessenger://matrix/callback`.
+For this isolated server only, pass `MATRIX_IOS_CLIENT_ID=01K6Y0TP000000000000000004`
+to the Xcode build and point the app's REST configuration at the isolated backend.
+Do not use this test registration or the existing production Cloudways API for
+acceptance. Configure recovery on the Web test device first, then use that key on
+the iPhone. Native first-device setup and SAS verification remain open. Run the
+pinned MAS configuration checker and a real callback before claiming native login
+works; the generator tests only validate the generated configuration boundaries.

@@ -171,7 +171,7 @@ export class EncryptedMessagesService {
         const chats = manager.getRepository(ChatEntity);
         const chat = await chats.findOne({
           where: { id: dto.chatID },
-          lock: { mode: "pessimistic_read" },
+          lock: { mode: "pessimistic_write" },
         });
         if (!chat) {
           throw new NotFoundException("Chat not found");

@@ -21,9 +21,12 @@ public actor MatrixClientFactory {
         self.fileManager = fileManager
     }
 
-    public func makeClient(homeserverURL: URL, userID: String, deviceID: String) async throws -> Client {
+    public func makeClient(homeserverURL: URL, userID: String, deviceID: String,
+                           sessionDelegate: ClientSessionDelegate? = nil,
+                           trustedRootCertificates: [Data] = []) async throws -> Client {
         guard homeserverURL.scheme == "https", homeserverURL.host != nil,
               homeserverURL.user == nil, homeserverURL.password == nil,
+              ["", "/"].contains(homeserverURL.path),
               homeserverURL.query == nil, homeserverURL.fragment == nil else {
             throw StoreError.invalidHomeserver
         }
@@ -49,10 +52,16 @@ public actor MatrixClientFactory {
             dataPath: dataPath.path,
             cachePath: cachePath.path
         ).key(key: storeKey)
-        return try await ClientBuilder()
+        var builder = ClientBuilder()
             .homeserverUrl(url: homeserverURL.absoluteString)
+            .disableWellKnownLookup(disableWellKnownLookup: true)
+            .crossProcessLockConfig(crossProcessLockConfig: sessionDelegate == nil ? .singleProcess : .multiProcess(holderName: UUID().uuidString))
+            .autoEnableCrossSigning(autoEnableCrossSigning: true)
+            .roomKeyRecipientStrategy(strategy: .identityBasedStrategy)
             .sqliteStore(config: store)
-            .build()
+        if !trustedRootCertificates.isEmpty { builder = builder.addRootCertificates(certificates: trustedRootCertificates) }
+        if let sessionDelegate { builder = builder.setSessionDelegate(sessionDelegate: sessionDelegate) }
+        return try await builder.build()
     }
 
     private func prepareDirectory(_ directory: URL) throws {

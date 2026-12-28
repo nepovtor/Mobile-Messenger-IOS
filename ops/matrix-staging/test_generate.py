@@ -37,6 +37,18 @@ class StagingConfigurationTests(unittest.TestCase):
         self.assertNotEqual(mas['clients'][0]['client_id'], mas['clients'][1]['client_id'])
         self.assertEqual(mas['policy']['data']['admin_clients'], [staging.ADMIN_CLIENT])
         self.assertNotEqual(mas['clients'][1]['client_secret'], mas['upstream_oauth2']['providers'][0]['client_secret'])
+    def test_web_callback_matches_the_product_route(self):
+        client = self.json('mas/config.json')['clients'][0]
+        self.assertEqual(client['redirect_uris'], ['https://' + staging.DOMAINS['matrix'] + '/matrix/callback'])
+
+    def test_native_callback_has_a_separate_public_client(self):
+        clients = self.json('mas/config.json')['clients']
+        self.assertEqual(len({client['client_id'] for client in clients}), 3)
+        ios = next(client for client in clients if client['client_id'] == staging.IOS_CLIENT)
+        self.assertEqual(ios['client_auth_method'], 'none')
+        self.assertNotIn('client_secret', ios)
+        self.assertEqual(ios['redirect_uris'], ['mobilemessenger://matrix/callback'])
+
     def test_nginx_is_closed_to_user_traffic_and_admin_api(self):
         config = (self.output/'nginx-tls.conf').read_text()
         self.assertIn('deny all;', config)

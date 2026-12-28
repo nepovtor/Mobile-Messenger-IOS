@@ -3,6 +3,29 @@ import XCTest
 
 @MainActor
 final class RealtimeServiceTests: XCTestCase {
+    func testMissingAcknowledgementTimesOutWithoutDisconnectingSocket() async throws {
+        let socket = FakeRealtimeSocketTask()
+        let service = makeRealtimeService(socket: socket, sendTimeout: 0.05)
+        defer { service.deactivate() }
+        await socket.enqueue(text: #"{"event":"connection.ready","data":{}}"#)
+        service.activate()
+        _ = await nextState(from: service.observeConnectionState(), matching: {
+            if case .connected = $0 { return true }
+            return false
+        })
+        do {
+            _ = try await service.sendMessage(
+                chatID: UUID(), kind: .text, text: "No acknowledgement",
+                mediaID: nil, clientMessageID: UUID()
+            )
+            XCTFail("A missing acknowledgement must fail within the configured deadline")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("не подтвердил"))
+        }
+        let cancelCount = await socket.cancelCount
+        XCTAssertEqual(cancelCount, 0)
+    }
+
     func testWebSocketEventDecodingWorks() async {
         let socket = FakeRealtimeSocketTask()
         let service = makeRealtimeService(socket: socket)
@@ -273,6 +296,7 @@ final class RealtimeServiceTests: XCTestCase {
 
     private func makeRealtimeService(
         socket: FakeRealtimeSocketTask,
+        sendTimeout: TimeInterval = 20,
         factory: (@Sendable (URLRequest) -> RealtimeSocketTask)? = nil
     ) -> DefaultChatRealtimeService {
         DefaultChatRealtimeService(
@@ -286,6 +310,7 @@ final class RealtimeServiceTests: XCTestCase {
                 isMediaEnabled: true,
                 isLoggingVerbose: false
             ),
+            sendTimeout: sendTimeout,
             sleep: { nanoseconds in
                 try? await Task.sleep(nanoseconds: nanoseconds)
             },

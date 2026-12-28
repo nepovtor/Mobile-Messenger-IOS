@@ -13,6 +13,7 @@ DOMAINS = {service: f'{service}-staging.164-92-182-43.sslip.io' for service in (
 PROVIDER = '01K6Y0TP000000000000000001'
 WEB_CLIENT = '01K6Y0TP000000000000000002'
 ADMIN_CLIENT = '01K6Y0TP000000000000000003'
+IOS_CLIENT = '01K6Y0TP000000000000000004'
 PG_IMAGE = 'postgres@sha256:16bc17c64a573ef34162af9298258d1aec548232985b33ed7b1eac33ba35c229'
 MAS_IMAGE = 'ghcr.io/element-hq/matrix-authentication-service@sha256:e089f1048a1d4a9a492ed17b9fe759100f1bd619407b001f5927928d88b780c4'
 SYNAPSE_IMAGE = 'ghcr.io/element-hq/synapse@sha256:6b84a7bbac36f080b2d2e51e0289cf1b08b349598ea44a558df38d558f2c2311'
@@ -84,7 +85,7 @@ def generate(destination: Path, repository: Path):
         'matrix': {'homeserver': DOMAINS['matrix'], 'endpoint': 'http://synapse:8008', 'secret': matrix},
         'secrets': {'encryption': secrets.token_hex(32), 'keys': [{'key': subprocess.run(['openssl', 'genpkey', '-algorithm', 'RSA', '-pkeyopt', 'rsa_keygen_bits:3072'], check=True, capture_output=True).stdout.decode()}]}, 'passwords': {'enabled': False},
         'policy': {'data': {'admin_clients': [ADMIN_CLIENT]}},
-        'clients': [{'client_id': WEB_CLIENT, 'client_auth_method': 'none', 'redirect_uris': ['https://' + DOMAINS['matrix'] + '/e2ee/callback']}, {'client_id': ADMIN_CLIENT, 'client_auth_method': 'client_secret_basic', 'client_secret': admin}],
+        'clients': [{'client_id': WEB_CLIENT, 'client_auth_method': 'none', 'redirect_uris': ['https://' + DOMAINS['matrix'] + '/matrix/callback']}, {'client_id': ADMIN_CLIENT, 'client_auth_method': 'client_secret_basic', 'client_secret': admin}, {'client_id': IOS_CLIENT, 'client_auth_method': 'none', 'redirect_uris': ['mobilemessenger://matrix/callback']}],
         'upstream_oauth2': {'providers': [{'id': PROVIDER, 'issuer': 'https://' + DOMAINS['oidc'], 'client_id': 'mobile-messenger-mas', 'client_secret': upstream, 'token_endpoint_auth_method': 'client_secret_basic', 'scope': 'openid profile', 'pkce_method': 'always', 'fetch_userinfo': True, 'additional_authorization_parameters': {'prompt': 'login'}, 'claims_imports': {'skip_confirmation': True, 'localpart': {'action': 'require', 'template': '{{ user.preferred_username }}', 'on_conflict': 'fail'}, 'displayname': {'action': 'require', 'template': '{{ user.preferred_username }}'}, 'email': {'action': 'ignore'}}}]},
     })
     write('synapse/config.json', {
