@@ -219,7 +219,7 @@ export class TelegramBotService
 
     await this.callTelegram("sendMessage", {
       chat_id: link.chatId,
-      text: `Ваш код входа в «ОМА для сотрудников»: ${code}. Код действует ${Math.ceil(
+      text: `Ваш код входа в «Backforth»: ${code}. Код действует ${Math.ceil(
         getAuthCodeTTLSeconds() / 60,
       )} минут.`,
     });
@@ -785,7 +785,7 @@ export class TelegramBotService
     const lines = [
       planLabel
         ? `План ${planLabel} уже открыт в demo mini app подписки.`
-        : "Откройте демо mini app подписки «ОМА для сотрудников Плюс».",
+        : "Откройте демо mini app подписки «Backforth Плюс».",
       "",
       "Что внутри:",
       "• Starter, Team и Business тарифы",

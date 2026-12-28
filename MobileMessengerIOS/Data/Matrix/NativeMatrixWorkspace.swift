@@ -157,7 +157,7 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
                     registrations[origin] = registration
                     registrations[origin + "/"] = registration
                 }
-                let oauth = OAuthConfiguration(clientName: "Mobile Messenger", redirectUri: "mobilemessenger://matrix/callback",
+                let oauth = OAuthConfiguration(clientName: "Backforth", redirectUri: "mobilemessenger://matrix/callback",
                     clientUri: config.homeserverURL.absoluteString, logoUri: nil, tosUri: nil, policyUri: nil,
                     staticRegistrations: registrations)
                 let data = try await next.urlForOauth(oauthConfiguration: oauth, prompt: nil, loginHint: nil,

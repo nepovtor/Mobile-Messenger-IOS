@@ -33,9 +33,9 @@ export function buildSessionRequestContext(
   const suppliedDeviceName = getSingleHeader(request, "x-device-name");
   const fallbackName =
     platform === SessionPlatform.IOS
-      ? "OMA Employees iOS"
+      ? "Backforth iOS"
       : platform === SessionPlatform.WEB
-        ? "OMA Employees Web"
+        ? "Backforth Web"
         : "Unknown client";
   const deviceName = suppliedDeviceName ?? fallbackName;
   if (!DEVICE_NAME_PATTERN.test(deviceName)) {

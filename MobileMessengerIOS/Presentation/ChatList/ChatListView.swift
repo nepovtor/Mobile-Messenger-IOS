@@ -31,9 +31,9 @@ struct ChatListView: View {
                                     .accessibilityElement(children: .ignore)
                                     .accessibilityLabel("Загрузка списка чатов")
                                     .accessibilityHidden(index != 0)
-                                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                                     .listRowBackground(Color.clear)
-                                    .listRowSeparator(.hidden)
+                                    .listRowSeparator(.visible)
                             }
                         }
                     } else if viewModel.chats.isEmpty {
@@ -55,9 +55,9 @@ struct ChatListView: View {
                                         pendingDeleteChat = chat
                                     }
                                 }
-                                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                                 .listRowBackground(Color.clear)
-                                .listRowSeparator(.hidden)
+                                .listRowSeparator(.visible)
                             }
                         }
                     }
@@ -236,12 +236,8 @@ private struct ChatRowView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(14)
-        .background(cardBackground, in: cardShape)
-        .overlay {
-            cardShape.strokeBorder(cardBorder, lineWidth: 1)
-        }
-        .contentShape(cardShape)
+        .padding(.vertical, 11)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
 
@@ -290,7 +286,7 @@ private struct ChatRowView: View {
         } else if let lastMessage = chat.lastMessagePreview, !lastMessage.isEmpty {
             text = lastMessage
         } else {
-            text = chat.isGroup ? "Групповой чат готов к общению" : "Напишите первое сообщение"
+            text = "Нет сообщений"
         }
 
         return Text(text)
@@ -313,69 +309,22 @@ private struct ChatRowView: View {
         }
     }
 
-    private var cardShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: 20, style: .continuous)
-    }
-
-    private var cardBackground: Color {
-        isHighContrastDarkActive
-            ? Color(uiColor: .secondarySystemBackground)
-            : Color(uiColor: .secondarySystemGroupedBackground)
-    }
-
-    private var cardBorder: Color {
-        if isHighContrastDarkActive {
-            return Color.white.opacity(0.28)
-        }
-        return chat.unreadCount > 0
-            ? AppTheme.primary.opacity(0.26)
-            : Color(uiColor: .separator).opacity(0.18)
-    }
-
     private var avatar: some View {
-        ZStack {
-            if chat.isGroup {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [AppTheme.primary.opacity(0.85), AppTheme.aqua.opacity(0.75)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-
-                Image(systemName: "person.3.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
-            } else {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: incomingAvatarColors,
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-
-                Text(chat.initials)
-                    .font(.headline.weight(.bold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .foregroundStyle(incomingAvatarTextColor)
+        Circle()
+            .fill(Color(uiColor: .tertiarySystemFill))
+            .frame(width: 46, height: 46)
+            .overlay {
+                if chat.isGroup {
+                    Image(systemName: "person.2")
+                        .font(.subheadline.weight(.semibold))
+                } else {
+                    Text(chat.initials)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .font(.subheadline.weight(.semibold))
+                }
             }
-        }
-        .frame(width: 48, height: 48)
-    }
-
-    private var incomingAvatarColors: [Color] {
-        if isHighContrastDarkActive {
-            return [Color.blue.opacity(0.28), Color.cyan.opacity(0.18)]
-        }
-        return [Color.white.opacity(0.95), AppTheme.primary.opacity(0.18)]
-    }
-
-    private var incomingAvatarTextColor: Color {
-        isHighContrastDarkActive ? .white : AppTheme.primary.opacity(0.85)
+            .foregroundStyle(.secondary)
     }
 
     private var isHighContrastDarkActive: Bool {
@@ -472,9 +421,7 @@ private struct CreateGroupChatSheet: View {
                 List {
                     Section {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Соберите группу")
-                                .font(.title3.weight(.semibold))
-                            Text("Выберите минимум двух собеседников, задайте название и откройте общий чат.")
+                            Text("Укажите название и выберите участников.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }

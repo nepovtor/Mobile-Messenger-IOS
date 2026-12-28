@@ -274,7 +274,7 @@ export function MatrixWorkspace({
     return (
       <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-6 p-6">
         <div>
-          <p className="text-sm text-slate-400">Mobile Messenger</p>
+          <p className="text-sm text-slate-400">Backforth</p>
           <h1 className="mt-2 text-2xl font-medium">Защищённая переписка</h1>
         </div>
         <p className="text-sm leading-6 text-slate-300">

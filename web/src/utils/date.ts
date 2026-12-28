@@ -5,6 +5,7 @@ import {
   isToday,
   isYesterday,
 } from "date-fns";
+import { ru } from "date-fns/locale/ru";
 
 export function formatChatTimestamp(value: string): string {
   const date = new Date(value);
@@ -12,9 +13,9 @@ export function formatChatTimestamp(value: string): string {
     return format(date, "HH:mm");
   }
   if (isYesterday(date)) {
-    return "Yesterday";
+    return "Вчера";
   }
-  return format(date, "MMM d");
+  return format(date, "d MMM", { locale: ru });
 }
 
 export function formatMessageTimestamp(value: string): string {
@@ -24,12 +25,12 @@ export function formatMessageTimestamp(value: string): string {
 export function formatMessageDayLabel(value: string): string {
   const date = new Date(value);
   if (isToday(date)) {
-    return "Today";
+    return "Сегодня";
   }
   if (isYesterday(date)) {
-    return "Yesterday";
+    return "Вчера";
   }
-  return format(date, "EEEE, MMM d");
+  return format(date, "EEEE, d MMMM", { locale: ru });
 }
 
 export function isSameMessageDay(left: string, right: string): boolean {
@@ -37,5 +38,8 @@ export function isSameMessageDay(left: string, right: string): boolean {
 }
 
 export function formatRelativeStatus(value: string): string {
-  return formatDistanceToNowStrict(new Date(value), { addSuffix: true });
+  return formatDistanceToNowStrict(new Date(value), {
+    addSuffix: true,
+    locale: ru,
+  });
 }

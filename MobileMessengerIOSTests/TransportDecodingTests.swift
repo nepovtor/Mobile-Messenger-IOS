@@ -149,7 +149,7 @@ final class TransportDecodingTests: XCTestCase {
             )
             XCTAssertEqual(
                 request.value(forHTTPHeaderField: "X-Device-Name"),
-                "OMA Employees iOS"
+                "Backforth iOS"
             )
         }
     }
