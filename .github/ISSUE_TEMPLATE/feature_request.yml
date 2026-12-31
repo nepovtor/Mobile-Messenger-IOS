@@ -1,0 +1,38 @@
+name: Feature request
+description: Suggest an improvement for Mobile Messenger.
+title: "[Feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: "This project is not ready for a public messaging release. Security requirements and E2EE release gates take priority over new features."
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - iOS
+        - Web
+        - Backend / API
+        - Cross-platform
+        - Documentation / tooling
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: Who benefits and what is not possible today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Outline behavior, limitations, and acceptance criteria.
+    validations:
+      required: true
+  - type: textarea
+    id: security
+    attributes:
+      label: Privacy and security considerations
+      description: Explain implications for encryption, authentication, permissions, storage, and data exposure.

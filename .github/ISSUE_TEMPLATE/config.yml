@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/nepovtor/Mobile-Messenger-IOS/security/policy
+    about: Do not disclose exploitable vulnerabilities or credentials in public issues. Read the security policy first.
+  - name: Contributor guide
+    url: https://github.com/nepovtor/Mobile-Messenger-IOS/blob/main/CONTRIBUTING.md
+    about: Read the setup instructions and contribution guidelines before filing an issue.

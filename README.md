@@ -264,6 +264,19 @@ These are the existing iOS simulator captures; they document earlier UI work and
 
 See the [screenshot inventory](docs/screenshots/README.md) for the comparison capture and remaining portfolio views.
 
+## Contributing and community
+
+Contributions are welcome. Read [Contributing](CONTRIBUTING.md) for setup, test commands, and pull request expectations. See the [roadmap](ROADMAP.md) for outstanding work and release blockers; these are not promises of a release date.
+
+- [Bug reports and feature requests](https://github.com/nepovtor/Mobile-Messenger-IOS/issues/new/choose)
+- [Support and development questions](SUPPORT.md)
+- [Security policy and private disclosure guidance](SECURITY.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+- [MIT license](LICENSE)
+
+The repository is for development and evaluation, not a released secure messenger. Contributions and issue reports should never include real private messages, credentials, or user data.
+
+
 ## Repository hygiene
 
 Keep credentials, local environment files, dependency folders, build output, Xcode user state, databases, logs, and deployment archives out of Git. The tracked environment examples contain placeholders only.

@@ -48,3 +48,5 @@ yarn-debug.log*
 server/logs/
 !server/.env.example
 *.tsbuildinfo
+.web.log
+.web.pid
