@@ -1,0 +1,24 @@
+name: Development question
+description: Ask a question about local development or the code.
+title: "[Question]: "
+body:
+  - type: markdown
+    attributes:
+      value: "Check README.md and docs/README.md first. Do not post confidential information or vulnerability details here."
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: Be specific about what you need to understand or reproduce.
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried?
+      description: Add commands, documentation links, and sanitized error messages if relevant.
+  - type: input
+    id: environment
+    attributes:
+      label: Platform or commit (optional)
+      placeholder: macOS / Xcode, Node.js, branch or commit
