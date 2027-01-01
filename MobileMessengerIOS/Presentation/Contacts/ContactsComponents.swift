@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContactRow: View, Equatable {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let contact: Contact
     let isOpening: Bool
 
@@ -11,45 +12,43 @@ struct ContactRow: View, Equatable {
     var body: some View {
         HStack(spacing: 14) {
             avatar
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(contact.displayName)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .foregroundStyle(AppTheme.text)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
                 Text(contact.phone)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .foregroundStyle(AppTheme.muted)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
 
             Spacer()
 
             if isOpening {
                 ProgressView()
+                    .accessibilityHidden(true)
             } else {
                 Image(systemName: "message")
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(AppTheme.primary)
-                    .frame(width: 38, height: 38)
-                    .background(AppTheme.primary.opacity(0.11), in: Circle())
+                    .frame(width: 44, height: 44)
+                    .background(AppTheme.control, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(AppTheme.controlBorder) }
+                    .accessibilityHidden(true)
             }
         }
         .padding(.vertical, 11)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .accessibilityValue(isOpening ? Text("Открывается") : Text(""))
     }
 
     private var avatar: some View {
-        Circle()
-            .fill(Color(uiColor: .tertiarySystemFill))
-            .frame(width: 46, height: 46)
-            .overlay {
-                Text(initials)
-                    .font(.headline.weight(.bold))
-                    .foregroundStyle(.secondary)
-            }
+        BackforthAvatar(initials: initials, size: 46)
     }
 
     private var initials: String {
@@ -62,7 +61,7 @@ struct ContactRowSkeleton: View {
         HStack(spacing: 14) {
             SkeletonView(isActive: true)
                 .frame(width: 46, height: 46)
-                .clipShape(Circle())
+                .clipShape(RoundedRectangle(cornerRadius: 14))
 
             VStack(alignment: .leading, spacing: 8) {
                 SkeletonView(isActive: true)
@@ -73,9 +72,10 @@ struct ContactRowSkeleton: View {
         }
         .padding(14)
         .background(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .fill(AppTheme.surface)
         )
+        .accessibilityHidden(true)
     }
 }
 
@@ -87,12 +87,15 @@ struct BannerMessageView: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: systemImage)
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
             Text(message)
                 .font(.footnote.weight(.medium))
             Spacer()
         }
-        .padding()
-        .foregroundStyle(tint)
+        .padding(12)
+        .foregroundStyle(AppTheme.text)
+        .accessibilityElement(children: .combine)
         .liquidGlassCard(
             cornerRadius: 16,
             tint: tint,

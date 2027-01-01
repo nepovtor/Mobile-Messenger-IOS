@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
+import { chatApi } from "@/features/chat/api/chatApi";
 import { contactsApi } from "@/features/contacts/api/contactsApi";
 import { AppShell } from "@/components/layout/AppShell";
 import { chatStore } from "@/features/chat/model/chatStore";
@@ -60,6 +61,7 @@ function LocationProbe() {
 }
 
 function resetChatStore() {
+  chatStore.getState().clear();
   chatStore.setState({
     chats: [],
     messagesByChatId: {},
@@ -81,11 +83,13 @@ describe("AppShell chatId navigation", () => {
     });
     toastStore.getState().clear();
     vi.mocked(contactsApi.getContacts).mockResolvedValue([]);
+    vi.spyOn(chatApi, "getMessages").mockResolvedValue([]);
   });
 
   afterEach(() => {
     cleanup();
     toastStore.getState().clear();
+    vi.restoreAllMocks();
   });
 
   it("keeps chatId in the URL until chats load and then opens that chat", async () => {

@@ -1,5 +1,7 @@
 name: Matrix iOS-Web interoperability
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -29,12 +31,7 @@ jobs:
           "$RUNNER_TEMP/matrix-interop-python/bin/pip" install matrix-synapse==1.162.0
       - name: Select available iPhone simulator
         run: |
-          python - <<'PY'
-          import json, os, subprocess
-          data = json.loads(subprocess.check_output(['xcrun', 'simctl', 'list', 'devices', 'available', '-j']))
-          phones = [d for runtime, devices in data['devices'].items() if 'iOS' in runtime for d in devices if d.get('isAvailable') and d['name'].startswith('iPhone')]
-          if not phones: raise SystemExit('No iPhone simulator is available')
-          with open(os.environ['GITHUB_ENV'], 'a') as output: output.write('MATRIX_SIMULATOR_ID=' + phones[0]['udid'] + '\n')
-          PY
+          SIMULATOR_ID="$(python Scripts/select-ios-simulator.py --create-if-missing)"
+          echo "MATRIX_SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
       - name: Run real Swift-JavaScript encrypted exchange and recovery
         run: '"$RUNNER_TEMP/matrix-interop-python/bin/python" Scripts/run-matrix-interop.py --simulator "$MATRIX_SIMULATOR_ID"'

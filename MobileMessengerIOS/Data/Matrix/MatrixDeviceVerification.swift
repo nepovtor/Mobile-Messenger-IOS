@@ -124,34 +124,148 @@ final class MatrixDeviceVerification: ObservableObject {
 @MainActor
 struct MatrixDeviceVerificationView: View {
     @ObservedObject var verification: MatrixDeviceVerification
+    @Environment(\.dismiss) private var dismiss
     @State private var error: String?
-    private func perform(_ operation: @escaping () async throws -> Void) {
-        Task { do { try await operation() } catch { self.error = "Не удалось завершить проверку. Повторите её на обоих устройствах" } }
+    @State private var busy = false
+
+    private var comparable: Bool {
+        verification.symbols.count == 7 || verification.decimals.count == 3
     }
+
+    private func perform(_ operation: @escaping () async throws -> Void) {
+        guard !busy else { return }
+        busy = true; error = nil
+        Task {
+            defer { busy = false }
+            do { try await operation() }
+            catch { self.error = "Не удалось завершить проверку. Повторите её на обоих устройствах" }
+        }
+    }
+
+    private var phaseTitle: String {
+        switch verification.phase {
+        case .idle: return "Проверка устройств"
+        case .requested: return "Входящий запрос"
+        case .waiting: return "Ожидаем второе устройство"
+        case .comparing: return "Сравните проверочный код"
+        case .done: return "Проверка завершена"
+        case .cancelled: return "Проверка отменена"
+        case .failed: return "Проверка не завершена"
+        }
+    }
+
     var body: some View {
         let token = verification.flowToken
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Проверка устройства").font(.title2)
-            Text(verification.peer).font(.footnote).textSelection(.enabled)
-            if !verification.device.isEmpty { Text(verification.device).font(.caption).foregroundStyle(.secondary) }
-            switch verification.phase {
-            case .idle: Text("Отправьте запрос с одного из устройств")
-            case .requested:
-                Text("Входящий запрос проверки")
-                Button("Принять запрос") { perform { try await verification.accept(token: token) } }
-            case .waiting: ProgressView("Дождитесь ответа на другом устройстве")
-            case .comparing:
-                Text("Сравните коды на двух устройствах лично или по доверенному звонку. Подтверждайте только при полном совпадении.")
-                HStack { ForEach(Array(verification.symbols.enumerated()), id: \.offset) { _, value in Text(value.0).font(.largeTitle).accessibilityLabel(value.1) } }
-                if !verification.decimals.isEmpty { Text(verification.decimals.map(String.init).joined(separator: " · ")).font(.title.monospacedDigit()) }
-                Button("Коды совпадают") { perform { try await verification.confirm(token: token) } }
-                Button("Не совпадают", role: .destructive) { perform { try await verification.mismatch(token: token) } }
-            case .done: Label("Проверка завершена", systemImage: "checkmark.shield")
-            case .cancelled: Text("Проверка отменена")
-            case .failed: Text("Проверка не завершена. Повторите её на обоих устройствах")
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    HStack(alignment: .top, spacing: 14) {
+                        Image(systemName: verification.phase == .done ? "checkmark.shield" : "person.badge.shield.checkmark")
+                            .font(.title2.weight(.medium))
+                            .foregroundStyle(verification.phase == .done ? AppTheme.successInk : AppTheme.infoInk)
+                            .frame(width: 48, height: 48)
+                            .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 14))
+                            .accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(phaseTitle).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                            Text("Подтверждение связывает ключи с конкретным устройством или собеседником.")
+                                .font(.subheadline).foregroundStyle(AppTheme.muted)
+                        }
+                    }
+                    if !verification.peer.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Аккаунт проверки").font(.caption.weight(.semibold)).foregroundStyle(AppTheme.muted)
+                            Text(verification.peer).font(.footnote.monospaced()).textSelection(.enabled)
+                            if !verification.device.isEmpty {
+                                Text("Устройство: \(verification.device)").font(.caption).foregroundStyle(AppTheme.muted)
+                            }
+                        }
+                        .padding(14)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+                        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(AppTheme.border, lineWidth: 0.5) }
+                    }
+                    switch verification.phase {
+                    case .idle:
+                        Text("Отправьте запрос с одного из устройств").foregroundStyle(AppTheme.muted)
+                    case .requested:
+                        Text("Принимайте запрос только если ожидаете его от этого устройства или аккаунта.")
+                            .foregroundStyle(AppTheme.muted)
+                        Button("Принять запрос") { perform { try await verification.accept(token: token) } }
+                            .buttonStyle(LiquidGlassProminentButtonStyle())
+                            .disabled(busy)
+                    case .waiting:
+                        ProgressView("Откройте Backforth на другом устройстве. Дождитесь появления проверочного кода.")
+                            .foregroundStyle(AppTheme.muted)
+                    case .comparing:
+                        Text("Сравните каждый символ или все числа лично либо по доверенному звонку. Не подтверждайте, если хотя бы один знак отличается.")
+                            .font(.body)
+                        if !verification.symbols.isEmpty {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 8)], spacing: 8) {
+                                ForEach(Array(verification.symbols.enumerated()), id: \.offset) { index, value in
+                                    VStack(spacing: 5) {
+                                        Text(String(index + 1)).font(.caption2.monospacedDigit()).foregroundStyle(AppTheme.muted)
+                                        Text(value.0).font(.largeTitle)
+                                        Text(value.1).font(.caption2).foregroundStyle(AppTheme.muted)
+                                            .multilineTextAlignment(.center)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                    }
+                                    .frame(maxWidth: .infinity, minHeight: 90)
+                                    .padding(6)
+                                    .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                                    .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(AppTheme.border, lineWidth: 0.5) }
+                                    .accessibilityElement(children: .ignore)
+                                    .accessibilityLabel("Символ \(index + 1): \(value.1)")
+                                }
+                            }
+                        }
+                        if !verification.decimals.isEmpty {
+                            Text(verification.decimals.map(String.init).joined(separator: " · "))
+                                .font(.title.monospacedDigit())
+                                .frame(maxWidth: .infinity)
+                                .padding(14)
+                                .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 12))
+                                .accessibilityLabel("Числовой код проверки: \(verification.decimals.map(String.init).joined(separator: ", "))")
+                        }
+                        if !comparable {
+                            Text("Проверочный код ещё не получен полностью. Дождитесь второго устройства.")
+                                .font(.footnote).foregroundStyle(AppTheme.warningInk)
+                        }
+                        Button("Все коды совпадают") { perform { try await verification.confirm(token: token) } }
+                            .buttonStyle(LiquidGlassProminentButtonStyle())
+                            .disabled(busy || !comparable)
+                        Button("Коды не совпадают", role: .destructive) { perform { try await verification.mismatch(token: token) } }
+                            .buttonStyle(LiquidGlassSecondaryButtonStyle())
+                            .disabled(busy)
+                    case .done:
+                        Label("SDK подтвердил завершение этой проверки. Другие устройства проверяются отдельно.", systemImage: "checkmark.circle")
+                            .foregroundStyle(AppTheme.successInk)
+                    case .cancelled:
+                        Text("Никакого нового подтверждения не добавлено.").foregroundStyle(AppTheme.muted)
+                    case .failed:
+                        Text("Повторите проверку на обоих устройствах.").foregroundStyle(AppTheme.dangerInk)
+                    }
+                    if let error { Text(error).foregroundStyle(AppTheme.dangerInk).font(.footnote) }
+                    if verification.isPending {
+                        Button("Отменить проверку") { Task { await verification.cancel() } }
+                            .buttonStyle(LiquidGlassSecondaryButtonStyle())
+                            .disabled(busy)
+                    }
+                }
+                .foregroundStyle(AppTheme.text)
+                .padding(20)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
             }
-            if let error { Text(error).foregroundStyle(.red).font(.footnote) }
-            Button("Отменить проверку") { Task { await verification.cancel() } }
-        }.padding(24)
+            .background(AppTheme.background.ignoresSafeArea())
+            .navigationTitle("Доверие")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Закрыть") { dismiss() }.disabled(busy)
+                }
+            }
+        }
+        .interactiveDismissDisabled(busy)
     }
 }

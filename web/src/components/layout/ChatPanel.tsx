@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, RefreshCw } from "lucide-react";
 import type { ReactNode } from "react";
 import type { ConnectionState } from "@/features/chat/realtime/realtimeTypes";
 import type { CurrentUser } from "@/features/auth/types/auth";
@@ -48,38 +48,38 @@ export function ChatPanel({
     chat.typingParticipants.length > 0
       ? `${chat.typingParticipants.join(", ")} печатает...`
       : isDirectChat
-        ? "онлайн"
+        ? "Личный чат"
         : `${chat.participantCount} участников`;
 
   return (
     <section className="messenger-chat flex h-full min-h-0 flex-col">
-      <header className="border-b border-white/8 bg-[#151a22] px-3 py-3 sm:px-5">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
+      <header className="shrink-0 border-b border-[var(--bf-border)] bg-[var(--bf-sidebar)] px-2 py-3 sm:px-6">
+        <div className="flex min-h-12 items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <Button
               variant="ghost"
               size="sm"
-              className="rounded-[16px] px-2.5 md:hidden"
+              className="min-w-11 shrink-0 rounded-xl px-2 md:hidden"
+              aria-label="Назад"
               onClick={onBack}
             >
-              <ArrowLeft className="h-4 w-4" />
-              Назад
+              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
             </Button>
             <Avatar
               name={chat.title}
               size="sm"
-              className="h-11 w-11 rounded-full text-[11px] sm:h-12 sm:w-12"
+              className="h-10 w-10 rounded-full text-sm sm:h-12 sm:w-12"
             />
             <div className="min-w-0">
-              <h2 className="truncate text-[15px] font-semibold text-white sm:text-base">
+              <h2 className="truncate text-base font-semibold tracking-tight text-[var(--bf-text)] sm:text-xl">
                 {chat.title}
               </h2>
               <p
                 className={clsx(
                   "mt-0.5 truncate text-xs",
                   chat.typingParticipants.length > 0
-                    ? "text-cyan-200"
-                    : "text-slate-400",
+                    ? "text-[var(--bf-info)]"
+                    : "text-[var(--bf-muted)]",
                 )}
               >
                 {subtitle}
@@ -87,20 +87,25 @@ export function ChatPanel({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <div className="hidden sm:block">{connectionIndicator}</div>
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="hidden lg:block">{connectionIndicator}</div>
             {connectionState !== "connected" ? (
               <Button
                 variant="ghost"
                 size="sm"
-                className="rounded-full px-3 text-xs"
+                className="min-w-11 rounded-xl px-2 text-xs sm:px-3"
+                aria-label="Повторить"
                 onClick={onReconnect}
               >
-                Повторить
+                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Повторить</span>
               </Button>
             ) : null}
           </div>
         </div>
+        <p className="mt-2 text-xs leading-4 text-[var(--bf-muted)] sm:pl-1">
+          Обычный режим · Без сквозного шифрования
+        </p>
       </header>
 
       <div className="min-h-0 flex-1">

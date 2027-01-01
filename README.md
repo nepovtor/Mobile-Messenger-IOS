@@ -219,6 +219,7 @@ Provision and validate the protected environment and complete the documented rel
 From the repository root:
 
 ```bash
+make verify-harness
 make contract-check
 Scripts/verify-production-security.sh
 git diff --check
@@ -242,15 +243,14 @@ npm test
 npm run build
 ```
 
-For iOS tests, list installed simulators with `xcrun simctl list devices available`, then use an available device ID:
+For iOS tests, select an installed iPhone automatically (no simulator is created), or pass an explicit simulator UDID:
 
 ```bash
-xcodebuild \
-  -project MobileMessengerIOS.xcodeproj \
-  -scheme MobileMessengerIOS \
-  -destination 'platform=iOS Simulator,id=<SIMULATOR_UDID>' \
-  CODE_SIGNING_ALLOWED=NO test
+make test-ios
+make test-ios SIMULATOR_ID=YOUR_SIMULATOR_UDID
 ```
+
+The separate SDK acceptance check, PostgreSQL integration tests, and production dependency audits are documented in the [QA verification guide](docs/QA_VERIFICATION.md). A green ordinary iOS test run does not replace the cross-platform Matrix interoperability check.
 
 [GitHub Actions](.github/workflows/swift.yml) defines iOS tests/Release builds, backend and web formatting/lint/tests/builds, contract checks, dependency audits/signature checks, PostgreSQL migration smoke tests, secret scanning, and container scanning. CodeQL and dependency review jobs run only when their repository variables are enabled. The status badge links to actual results.
 

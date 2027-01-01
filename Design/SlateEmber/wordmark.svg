@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 184 40" role="img" aria-labelledby="title">
+  <title id="title">Backforth</title>
+  <style>
+    text { fill: #182027; }
+    path { stroke: #985425; }
+    @media (prefers-color-scheme: dark) {
+      text { fill: #F1F3F4; }
+      path { stroke: #E0A16D; }
+    }
+  </style>
+  <text x="0" y="28" font-family="system-ui, sans-serif" font-size="30" font-weight="680" letter-spacing="-1.5">Backforth</text>
+  <path d="M151 9H179M169 18H179" stroke-width="3" stroke-linecap="round"/>
+</svg>

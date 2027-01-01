@@ -64,9 +64,10 @@ export const authApi = {
       authMode: "none",
     });
   },
-  getMe() {
+  getMe(notifyUnauthorized = true) {
     return httpRequest<CurrentUser>(apiPath("authMe"), {
       authMode: "user",
+      notifyUnauthorized,
     });
   },
 };

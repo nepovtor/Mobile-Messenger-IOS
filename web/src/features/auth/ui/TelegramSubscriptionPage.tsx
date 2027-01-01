@@ -32,7 +32,7 @@ const plans: Array<{
     name: "Starter",
     price: "$4.99 / month",
     audience: "Для личного использования и базового доступа",
-    accentClassName: "border-cyan-300/20 bg-[#181d26]",
+    accentClassName: "border-[var(--bf-border)] bg-[var(--bf-surface)]",
     features: [
       "личные диалоги и карта",
       "быстрый старт из Telegram",
@@ -44,7 +44,7 @@ const plans: Array<{
     name: "Team",
     price: "$14.99 / month",
     audience: "Для команд, дежурных и небольших рабочих групп",
-    accentClassName: "border-amber-300/20 bg-[#181d26]",
+    accentClassName: "border-[var(--bf-border)] bg-[var(--bf-surface)]",
     features: [
       "общие пространства команды",
       "расширенные сценарии карты",
@@ -56,7 +56,7 @@ const plans: Array<{
     name: "Business",
     price: "$39 / month",
     audience: "Для ops, monitoring и admin-сценариев",
-    accentClassName: "border-emerald-300/20 bg-[#181d26]",
+    accentClassName: "border-[var(--bf-border)] bg-[var(--bf-surface)]",
     features: [
       "расширенные роли и контроль",
       "отдельная admin-среда",
@@ -167,10 +167,10 @@ export function TelegramSubscriptionPage() {
             </div>
 
             <div className="space-y-3">
-              <h1 className="text-4xl font-semibold tracking-tight text-white sm:text-6xl">
+              <h1 className="text-4xl font-semibold tracking-tight text-[var(--bf-text)] sm:text-6xl">
                 Telegram Access Hub
               </h1>
-              <p className="max-w-3xl text-sm leading-7 text-slate-300 sm:text-base">
+              <p className="max-w-3xl text-sm leading-7 text-[var(--bf-text)] sm:text-base">
                 Отдельный экран для выбора тарифа, преимуществ и быстрого
                 возврата в бот без перегруза основного сценария авторизации.
               </p>
@@ -190,24 +190,24 @@ export function TelegramSubscriptionPage() {
 
         <div className="grid gap-5 xl:grid-cols-[minmax(0,1.2fr)_440px]">
           <section className="space-y-5">
-            <Card className="app-shell overflow-hidden border-white/12 p-6 sm:p-8">
+            <Card className="app-shell overflow-hidden border-[var(--bf-border)] p-6 sm:p-8">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <p className="text-xs uppercase tracking-[0.24em] text-sky-200/80">
                     Featured plan
                   </p>
-                  <h2 className="mt-3 text-3xl font-semibold text-white">
+                  <h2 className="mt-3 text-3xl font-semibold text-[var(--bf-text)]">
                     {activePlan.name}
                   </h2>
-                  <p className="mt-2 text-lg text-white/80">
+                  <p className="mt-2 text-lg text-[var(--bf-text)]">
                     {activePlan.price}
                   </p>
-                  <p className="mt-2 text-sm leading-6 text-slate-400">
+                  <p className="mt-2 text-sm leading-6 text-[var(--bf-muted)]">
                     {activePlan.audience}
                   </p>
                 </div>
-                <div className="rounded-[26px] border border-white/10 bg-white/[0.05] p-4">
-                  <Crown className="h-9 w-9 text-amber-300" />
+                <div className="rounded-[26px] border border-[var(--bf-border)] bg-[var(--bf-hover)] p-4">
+                  <Crown className="h-9 w-9 text-[var(--bf-warning)]" />
                 </div>
               </div>
 
@@ -215,7 +215,7 @@ export function TelegramSubscriptionPage() {
                 {activePlan.features.map((feature) => (
                   <div
                     key={feature}
-                    className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm leading-6 text-slate-200"
+                    className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3 text-sm leading-6 text-[var(--bf-text)]"
                   >
                     {feature}
                   </div>
@@ -247,15 +247,15 @@ export function TelegramSubscriptionPage() {
                 return (
                   <Card
                     key={benefit.title}
-                    className="app-shell border-white/10 p-5"
+                    className="app-shell border-[var(--bf-border)] p-5"
                   >
-                    <div className="w-fit rounded-2xl border border-white/10 bg-white/[0.05] p-3">
+                    <div className="w-fit rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] p-3">
                       <Icon className="h-5 w-5 text-sky-200" />
                     </div>
-                    <h3 className="mt-4 text-lg font-semibold text-white">
+                    <h3 className="mt-4 text-lg font-semibold text-[var(--bf-text)]">
                       {benefit.title}
                     </h3>
-                    <p className="mt-2 text-sm leading-6 text-slate-400">
+                    <p className="mt-2 text-sm leading-6 text-[var(--bf-muted)]">
                       {benefit.description}
                     </p>
                   </Card>
@@ -267,14 +267,14 @@ export function TelegramSubscriptionPage() {
           <aside className="space-y-4">
             <Card className="app-shell p-5">
               <div className="flex items-start gap-3">
-                <div className="flex h-12 w-12 items-center justify-center rounded-[18px] border border-white/10 bg-white/[0.06]">
-                  <LockKeyhole className="h-5 w-5 text-amber-100" />
+                <div className="flex h-12 w-12 items-center justify-center rounded-[18px] border border-[var(--bf-border)] bg-[var(--bf-hover)]">
+                  <LockKeyhole className="h-5 w-5 text-[var(--bf-warning)]" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold text-white">
+                  <h2 className="text-lg font-semibold text-[var(--bf-text)]">
                     Clean upgrade flow
                   </h2>
-                  <p className="mt-2 text-sm leading-6 text-slate-400">
+                  <p className="mt-2 text-sm leading-6 text-[var(--bf-muted)]">
                     Пользователь выбирает нужный уровень доступа, а бот
                     продолжает сценарий уже с нужным контекстом.
                   </p>
@@ -287,22 +287,23 @@ export function TelegramSubscriptionPage() {
                 key={plan.id}
                 type="button"
                 className={clsx(
-                  "app-shell w-full cursor-pointer border p-5 text-left transition hover:-translate-y-0.5 hover:border-white/20",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/70",
+                  "app-shell w-full cursor-pointer border p-5 text-left transition hover:-translate-y-0.5 hover:border-[var(--bf-control-border)]",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--bf-focus)]",
                   plan.accentClassName,
-                  selectedPlan === plan.id && "ring-2 ring-white/22",
+                  selectedPlan === plan.id &&
+                    "ring-2 ring-[var(--bf-control-border)]",
                 )}
                 onClick={() => setSelectedPlan(plan.id)}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm uppercase tracking-[0.18em] text-white/65">
+                    <p className="text-sm uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                       {plan.name}
                     </p>
-                    <p className="mt-2 text-2xl font-semibold text-white">
+                    <p className="mt-2 text-2xl font-semibold text-[var(--bf-text)]">
                       {plan.price}
                     </p>
-                    <p className="mt-2 text-sm leading-6 text-slate-300">
+                    <p className="mt-2 text-sm leading-6 text-[var(--bf-text)]">
                       {plan.audience}
                     </p>
                   </div>
@@ -315,7 +316,7 @@ export function TelegramSubscriptionPage() {
                   {plan.features.map((feature) => (
                     <div
                       key={feature}
-                      className="rounded-2xl border border-white/10 bg-black/20 px-3 py-2 text-sm text-slate-100"
+                      className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-control)] px-3 py-2 text-sm text-[var(--bf-text)]"
                     >
                       {feature}
                     </div>

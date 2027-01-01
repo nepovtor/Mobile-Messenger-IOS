@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { AudioLines, Image, LockKeyhole, X } from "lucide-react";
 import type { SecureMessage, MatrixRoomTransport } from "./matrixRoomTransport";
 
 export function MatrixAttachmentView({
@@ -45,28 +46,65 @@ export function MatrixAttachmentView({
   const attachment = message.attachment;
   if (!attachment) return null;
   return (
-    <div className="mt-3 space-y-2">
+    <div className="mx-raised mt-3 space-y-3 rounded-xl border mx-divider p-3">
+      <div className="flex items-center gap-2">
+        {attachment.kind === "image" ? (
+          <Image size={18} aria-hidden="true" className="mx-muted shrink-0" />
+        ) : (
+          <AudioLines
+            size={18}
+            aria-hidden="true"
+            className="mx-muted shrink-0"
+          />
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="break-all text-sm font-medium">{attachment.name}</p>
+          <p className="mx-muted flex items-center gap-1 text-xs">
+            <LockKeyhole size={12} aria-hidden="true" />
+            {url ? "Вложение проверено и открыто" : "Защищённое вложение"}
+          </p>
+        </div>
+        {url && (
+          <button
+            className="mx-icon-action"
+            aria-label="Закрыть вложение"
+            onClick={() => {
+              if (resource.current) URL.revokeObjectURL(resource.current);
+              resource.current = undefined;
+              setURL(undefined);
+            }}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        )}
+      </div>
       {!url && (
         <button
-          className="text-sm underline"
+          className="mx-control w-full"
           disabled={busy}
           onClick={() => void open()}
         >
-          {busy ? "Проверяем вложение…" : "Открыть вложение"}
+          {busy ? "Проверяем вложение…" : "Проверить и открыть"}
         </button>
       )}
       {url && attachment.kind === "image" && (
         <img
           src={url}
           alt={attachment.name}
-          className="max-h-96 max-w-full rounded"
+          className="max-h-96 max-w-full rounded-xl"
         />
       )}
       {url && attachment.kind === "audio" && (
-        <audio controls src={url} preload="metadata" />
+        <audio
+          controls
+          src={url}
+          preload="metadata"
+          aria-label={attachment.name}
+          className="max-w-full"
+        />
       )}
       {error && (
-        <p role="alert" className="text-xs text-rose-200">
+        <p role="alert" className="mx-danger text-xs">
           {error}
         </p>
       )}

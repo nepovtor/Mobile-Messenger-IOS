@@ -41,6 +41,12 @@ final class ChatRepositorySpy: ChatRepository {
 
     var onSendMessage: ((UUID, String, UUID?) -> Void)?
     var sendMessageHandler: ((UUID, String, UUID?) -> Message)?
+    var sendMessageAsyncHandler: ((UUID, String, UUID?) async throws -> Message)?
+    var sendImageAsyncHandler: ((UUID, Data, String?, UUID?) async throws -> Message)?
+    var sendAudioAsyncHandler: ((UUID, Data, UUID?) async throws -> Message)?
+    var loadHistoryAsyncHandler: ((UUID, Int, UUID?) async throws -> [Message])?
+    var typingStates: [Bool] = []
+    var retryCount = 0
     var loadHistoryHandler: ((UUID, Int, UUID?) -> [Message])?
     var onMarkMessage: ((UUID) -> Void)?
     var onObserveMessages: ((UUID) -> Void)?
@@ -83,16 +89,32 @@ final class ChatRepositorySpy: ChatRepository {
     func loadHistory(for chatID: UUID, limit: Int, before: UUID?) async throws -> [Message] {
         historyLoadCount += 1
         historyRequests.append((chatID, limit, before))
+        if let loadHistoryAsyncHandler {
+            return try await loadHistoryAsyncHandler(chatID, limit, before)
+        }
         return loadHistoryHandler?(chatID, limit, before) ?? historyResult
     }
 
     func sendMessage(chatID: UUID, text: String, localID: UUID?) async throws -> Message {
         onSendMessage?(chatID, text, localID)
+        if let sendMessageAsyncHandler {
+            return try await sendMessageAsyncHandler(chatID, text, localID)
+        }
         return sendMessageHandler?(chatID, text, localID) ?? sendMessageResult
     }
 
-    func sendImageMessage(chatID _: UUID, imageData _: Data, caption _: String?, localID _: UUID?) async throws -> Message {
-        sendMessageResult
+    func sendImageMessage(chatID: UUID, imageData: Data, caption: String?, localID: UUID?) async throws -> Message {
+        if let sendImageAsyncHandler {
+            return try await sendImageAsyncHandler(chatID, imageData, caption, localID)
+        }
+        return sendMessageResult
+    }
+
+    func sendAudioMessage(chatID: UUID, audioData: Data, localID: UUID?) async throws -> Message {
+        if let sendAudioAsyncHandler {
+            return try await sendAudioAsyncHandler(chatID, audioData, localID)
+        }
+        return sendMessageResult
     }
 
     func editMessage(chatID _: UUID, messageID _: UUID, text _: String) async throws -> Message {
@@ -103,9 +125,9 @@ final class ChatRepositorySpy: ChatRepository {
         sendMessageResult
     }
 
-    func setTyping(chatID _: UUID, isTyping _: Bool) async {}
+    func setTyping(chatID _: UUID, isTyping: Bool) async { typingStates.append(isTyping) }
 
-    func retryPendingMessages(for _: UUID) async {}
+    func retryPendingMessages(for _: UUID) async { retryCount += 1 }
 
     func refreshForForeground() async {}
 
@@ -364,6 +386,8 @@ final class SequencedRealtimeServiceStub: ChatRealtimeService, @unchecked Sendab
 }
 
 struct ChatNetworkingStub: ChatNetworking {
+    var onMarkRead: ((UUID, UUID) throws -> Void)?
+
     func listChats(searchQuery: String?) async throws -> [ServerChat] {
         _ = searchQuery
         return []
@@ -409,8 +433,7 @@ struct ChatNetworkingStub: ChatNetworking {
     }
 
     func markRead(chatID: UUID, messageID: UUID) async throws {
-        _ = chatID
-        _ = messageID
+        try onMarkRead?(chatID, messageID)
     }
 
     func setTyping(chatID: UUID, isTyping: Bool) async throws {

@@ -21,12 +21,12 @@ export function ChatListItem({
   return (
     <button
       type="button"
+      aria-current={isActive || undefined}
       className={clsx(
-        "w-full rounded-[18px] px-3 py-3 text-left transition duration-200 active:scale-[0.99]",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70",
+        "w-full rounded-xl border-l-[3px] border-transparent px-3 py-3 text-left transition-colors",
         isActive
-          ? "bg-[#243549] ring-1 ring-blue-400/20"
-          : "hover:bg-white/[0.05] active:bg-white/[0.06]",
+          ? "!border-[var(--app-selection-edge)] bg-[var(--app-selected)]"
+          : "hover:bg-[var(--bf-hover)] active:bg-[var(--bf-hover)]",
       )}
       onClick={onClick}
     >
@@ -34,26 +34,26 @@ export function ChatListItem({
         <Avatar
           name={chat.title}
           size="sm"
-          className="h-12 w-12 rounded-full text-[11px] shadow-none"
+          className="h-12 w-12 rounded-full text-sm shadow-none"
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-semibold text-white">
+              <p className="truncate text-[15px] font-semibold text-[var(--bf-text)]">
                 {chat.title}
               </p>
               <p
                 className={clsx(
                   "mt-1 truncate text-[13px] leading-5",
                   chat.typingParticipants.length > 0
-                    ? "text-cyan-200"
-                    : "text-slate-400",
+                    ? "text-[var(--bf-info)]"
+                    : "text-[var(--bf-muted)]",
                 )}
               >
                 {preview}
               </p>
               {!isDirectChat && chat.typingParticipants.length === 0 ? (
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-xs text-[var(--bf-muted)]">
                   {chat.participantCount} участников
                 </p>
               ) : null}
@@ -61,15 +61,21 @@ export function ChatListItem({
             <div className="flex shrink-0 flex-col items-end gap-2">
               <span
                 className={clsx(
-                  "text-[11px]",
-                  chat.unreadCount > 0 ? "text-cyan-100" : "text-slate-500",
+                  "text-xs tabular-nums",
+                  chat.unreadCount > 0
+                    ? "text-[var(--app-focus)]"
+                    : "text-[var(--bf-muted)]",
                 )}
               >
                 {formatChatTimestamp(chat.lastActivity)}
               </span>
               {chat.unreadCount > 0 ? (
-                <span className="min-w-5 rounded-full bg-blue-600 px-1.5 py-0.5 text-center text-[11px] font-semibold text-white">
-                  {chat.unreadCount}
+                <span
+                  role="img"
+                  aria-label={`Непрочитанных: ${chat.unreadCount}`}
+                  className="min-w-6 rounded-full bg-[var(--app-action)] px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-[var(--app-action-text)]"
+                >
+                  {chat.unreadCount > 99 ? "99+" : chat.unreadCount}
                 </span>
               ) : null}
             </div>

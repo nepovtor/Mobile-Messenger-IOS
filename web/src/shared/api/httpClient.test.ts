@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, httpRequest } from "@/shared/api/httpClient";
+import {
+  ApiError,
+  httpRequest,
+  registerUnauthorizedHandler,
+} from "@/shared/api/httpClient";
 import {
   clearLegacyAccessToken,
   setLegacyAccessToken,
@@ -180,5 +184,80 @@ describe("httpRequest", () => {
       status: 0,
       message: "Network error. Please check your connection.",
     });
+  });
+
+  it("does not refresh or replay a request after its session is cancelled", async () => {
+    const controller = new AbortController();
+    let respond!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(
+        () =>
+          new Promise<Response>((resolve) => {
+            respond = resolve;
+          }),
+      ),
+    );
+    const pending = httpRequest("/chats", { signal: controller.signal });
+    controller.abort();
+    respond({ ok: false, status: 401, text: async () => "{}" } as Response);
+    await expect(pending).rejects.toMatchObject({ status: 0 });
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry a cancelled request even when a refresh was already in flight", async () => {
+    const controller = new AbortController();
+    let respondRefresh!: (response: Response) => void;
+    let refreshStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      refreshStarted = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 401,
+          text: async () => "{}",
+        })
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              respondRefresh = resolve;
+              refreshStarted();
+            }),
+        ),
+    );
+    const pending = httpRequest("/chats", { signal: controller.signal });
+    await started;
+    controller.abort();
+    respondRefresh({ ok: true, status: 204, text: async () => "" } as Response);
+    await expect(pending).rejects.toMatchObject({ status: 0 });
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
+  });
+  it("does not raise a global auth error for an anonymous cold session probe", async () => {
+    const unauthorized = vi.fn();
+    registerUnauthorizedHandler("user", unauthorized);
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: false,
+          status: 401,
+          text: async () => JSON.stringify({ message: "Unauthorized" }),
+        }),
+      );
+      await expect(
+        httpRequest("/auth/me", { notifyUnauthorized: false }),
+      ).rejects.toMatchObject({ status: 401 });
+      expect(unauthorized).not.toHaveBeenCalled();
+      await expect(httpRequest("/chats")).rejects.toMatchObject({
+        status: 401,
+      });
+      expect(unauthorized).toHaveBeenCalledOnce();
+    } finally {
+      registerUnauthorizedHandler("user", () => undefined);
+    }
   });
 });

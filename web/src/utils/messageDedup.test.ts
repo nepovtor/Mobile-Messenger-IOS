@@ -51,4 +51,40 @@ describe("messageDedup", () => {
     expect(result[0].id).toBe("server-9");
     expect(result[0].status).toBe("sent");
   });
+
+  it("does not conflate identical client IDs from two distinct authors", () => {
+    expect(
+      dedupeMessages([
+        { ...baseMessage, id: "server-a", status: "sent" },
+        { ...baseMessage, id: "server-b", authorID: "other", status: "sent" },
+      ]),
+    ).toHaveLength(2);
+  });
+
+  it("keeps deletion, newer revision and read status when an old snapshot arrives", () => {
+    const deleted = {
+      ...baseMessage,
+      status: "read" as const,
+      text: null,
+      deletedAt: "2026-04-28T09:03:00.000Z",
+    };
+    const result = upsertMessage([deleted], { ...baseMessage, status: "sent" });
+    expect(result[0]).toMatchObject({
+      text: null,
+      deletedAt: deleted.deletedAt,
+      status: "read",
+    });
+  });
+
+  it("clears an old error when the authoritative result arrives", () => {
+    const result = upsertMessage(
+      [{ ...baseMessage, status: "failed", error: "timeout", isLocal: true }],
+      { ...baseMessage, status: "sent" },
+    );
+    expect(result[0]).toMatchObject({
+      error: null,
+      isLocal: false,
+      status: "sent",
+    });
+  });
 });

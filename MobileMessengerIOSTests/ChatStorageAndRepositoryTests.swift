@@ -69,6 +69,145 @@ final class ChatStorageAndRepositoryTests: XCTestCase {
         XCTAssertTrue(afterReset.isEmpty)
     }
 
+    func testFailedDurableEnqueueIsNotRetriedFromInMemoryOutbox() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let blockedDirectory = root.appendingPathComponent("blocked")
+        try Data([1]).write(to: blockedDirectory)
+        let store = SwiftDataChatStore(storageURL: blockedDirectory.appendingPathComponent("chat-store.json"))
+        let chatID = UUID()
+        let localID = UUID()
+        let message = Message(id: .init(chatID: chatID, messageID: localID), localID: localID,
+                              authorID: SessionStore.Constants.currentUserID, authorName: "Вы",
+                              text: "Черновик", createdAt: Date(), status: .sending)
+        do {
+            try await store.append(message: message, for: chatID)
+            XCTFail("Enqueue must fail when the cache path cannot be written")
+        } catch {}
+        let pending = try await store.allPendingMessages()
+        let history = try await store.loadMessages(for: chatID, limit: 10, before: nil)
+        XCTAssertTrue(pending.isEmpty)
+        XCTAssertTrue(history.isEmpty)
+
+        try FileManager.default.removeItem(at: blockedDirectory)
+        try await store.append(message: message, for: chatID)
+        let restored = SwiftDataChatStore(storageURL: blockedDirectory.appendingPathComponent("chat-store.json"))
+        let recovered = try await restored.pendingMessages(in: chatID)
+        XCTAssertEqual(recovered.map(\.localID), [localID])
+    }
+
+    func testRejectedMediaEnqueueDeletesOnlyItsUnreferencedLocalFile() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let blockedDirectory = root.appendingPathComponent("blocked")
+        try Data([1]).write(to: blockedDirectory)
+        let namespace = UUID(), chatID = UUID()
+        let store = SwiftDataChatStore(storageURL: blockedDirectory.appendingPathComponent("chat-store.json"))
+        let repository = DefaultChatRepository(store: store, remote: ChatNetworkingStub(),
+            realtime: RealtimeServiceStub(sendError: nil), analytics: AnalyticsServiceSpy(),
+            reachability: ReachabilityServiceStub(isReachable: false), pendingMediaDirectory: root,
+            attachmentNamespace: namespace)
+        let imageID = UUID(), audioID = UUID()
+        do {
+            _ = try await repository.sendImageMessage(chatID: chatID, imageData: Data([1]),
+                                                      caption: nil, localID: imageID)
+            XCTFail("The image queue is not durable")
+        } catch {}
+        do {
+            _ = try await repository.sendAudioMessage(chatID: chatID, audioData: Data([2]), localID: audioID)
+            XCTFail("The audio queue is not durable")
+        } catch {}
+        let pending = try await store.allPendingMessages()
+        XCTAssertTrue(pending.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(
+            "pending-images/\(namespace.uuidString)/\(imageID.uuidString).jpg").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent(
+            "pending-audio/\(namespace.uuidString)/\(audioID.uuidString).m4a").path))
+        repository.invalidateSession()
+    }
+
+    func testReadCursorClearsEarlierIncomingOnlyAndPreservesOutgoingOutbox() async throws {
+        let url = temporaryStoreURL()
+        defer { try? FileManager.default.removeItem(at: url) }
+        let store = SwiftDataChatStore(storageURL: url)
+        let chatID = UUID()
+        func message(author: UUID, at seconds: TimeInterval, status: MessageStatus) -> Message {
+            let id = UUID()
+            return Message(id: .init(chatID: chatID, messageID: id), localID: id, authorID: author,
+                           authorName: "Участник", text: "Тест", createdAt: Date(timeIntervalSince1970: seconds), status: status)
+        }
+        let sender = UUID()
+        let first = message(author: sender, at: 1, status: .delivered)
+        let pending = message(author: SessionStore.Constants.currentUserID, at: 2, status: .sending)
+        let target = message(author: sender, at: 3, status: .delivered)
+        let unread = message(author: sender, at: 4, status: .delivered)
+        try await store.upsert(messages: [first, pending, target, unread], for: chatID)
+        try await store.markIncomingRead(through: target.id.messageID, in: chatID)
+        let messages = try await store.loadMessages(for: chatID, limit: 10, before: nil)
+        XCTAssertEqual(messages.map(\.status), [.read, .sending, .read, .delivered])
+        let pendingMessages = try await store.pendingMessages(in: chatID)
+        XCTAssertEqual(pendingMessages.map(\.localID), [pending.localID])
+        let chats = try await store.fetchChats(searchQuery: nil)
+        XCTAssertEqual(chats.first?.unreadCount, 1)
+    }
+
+    func testReadReceiptRequiresServerAcknowledgementBeforeLocalChange() async throws {
+        let store = SwiftDataChatStore(storageURL: temporaryStoreURL())
+        let chatID = UUID(), messageID = UUID()
+        let incoming = Message(id: .init(chatID: chatID, messageID: messageID), localID: messageID,
+                               authorID: UUID(), authorName: "Другой", text: "Входящее",
+                               createdAt: Date(), status: .delivered)
+        try await store.append(message: incoming, for: chatID)
+        var reject = true
+        var acknowledgements = 0
+        let remote = ChatNetworkingStub(onMarkRead: { targetChat, targetMessage in
+            XCTAssertEqual(targetChat, chatID)
+            XCTAssertEqual(targetMessage, messageID)
+            if reject { throw AppError.unknown }
+            acknowledgements += 1
+        })
+        let repository = DefaultChatRepository(store: store, remote: remote,
+            realtime: RealtimeServiceStub(sendError: nil), analytics: AnalyticsServiceSpy(),
+            reachability: ReachabilityServiceStub(isReachable: true))
+        do {
+            try await repository.markMessage(messageID, in: chatID, with: .read)
+            XCTFail("Rejected server receipt must not advance the local cursor")
+        } catch {}
+        let before = try await store.loadMessages(for: chatID, limit: 10, before: nil)
+        XCTAssertEqual(before.first?.status, .delivered)
+        reject = false
+        try await repository.markMessage(messageID, in: chatID, with: .read)
+        let after = try await store.loadMessages(for: chatID, limit: 10, before: nil)
+        XCTAssertEqual(after.first?.status, .read)
+        XCTAssertEqual(acknowledgements, 1)
+        await repository.resetLocalState()
+    }
+
+    func testReusingPendingMediaIDCannotReplaceEarlierQueuedBytes() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SwiftDataChatStore(storageURL: root.appendingPathComponent("chat-store.json"))
+        let repository = DefaultChatRepository(store: store, remote: ChatNetworkingStub(),
+            realtime: RealtimeServiceStub(sendError: nil), analytics: AnalyticsServiceSpy(),
+            reachability: ReachabilityServiceStub(isReachable: false), pendingMediaDirectory: root)
+        let chatID = UUID(), localID = UUID()
+        let original = Data([4, 5, 6])
+        let pending = try await repository.sendImageMessage(chatID: chatID, imageData: original,
+                                                            caption: nil, localID: localID)
+        do {
+            _ = try await repository.sendImageMessage(chatID: chatID, imageData: Data([1]),
+                                                      caption: nil, localID: localID)
+            XCTFail("A different attachment cannot reuse the same local ID")
+        } catch {}
+        let path = try XCTUnwrap(pending.attachments.first?.localPath)
+        XCTAssertEqual(try Data(contentsOf: path), original)
+        let history = try await store.pendingMessages(in: chatID)
+        XCTAssertEqual(history.map(\.localID), [localID])
+        await repository.resetLocalState()
+    }
+
     func testBatchPersistsPendingAndAcknowledgementByEitherIDImmediately() async throws {
         for matchByLocalID in [true, false] {
             let url = temporaryStoreURL()

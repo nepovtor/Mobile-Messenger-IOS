@@ -26,7 +26,7 @@ class WebSocketStub {
 
   close() {}
 
-  send() {}
+  send = vi.fn();
 }
 
 describe("decodeRealtimeEvent", () => {
@@ -34,6 +34,7 @@ describe("decodeRealtimeEvent", () => {
     clearLegacyAccessToken();
     WebSocketStub.instances = [];
     vi.unstubAllGlobals();
+    vi.useRealTimers();
   });
 
   it("opens a clean cookie-authenticated URL without a query token", () => {
@@ -80,5 +81,63 @@ describe("decodeRealtimeEvent", () => {
       chatID: "chat-1",
       clientMessageId: "client-1",
     });
+  });
+
+  it("will not send until the server authenticates the socket", () => {
+    vi.stubGlobal("WebSocket", WebSocketStub);
+    const client = new RealtimeClient();
+    client.connect();
+    const socket = WebSocketStub.instances[0];
+    socket.readyState = WebSocketStub.OPEN;
+    expect(() => client.sendEvent("message.send", {})).toThrow();
+    socket.onmessage?.({
+      data: JSON.stringify({ event: "connection.ready", data: {} }),
+    });
+    client.sendEvent("message.send", { text: "Hi" });
+    expect(socket.send).toHaveBeenCalledTimes(1);
+    client.disconnect();
+  });
+
+  it("ignores messages and close events from a superseded socket", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("WebSocket", WebSocketStub);
+    const onEvent = vi.fn();
+    const client = new RealtimeClient({ onEvent });
+    client.connect();
+    const old = WebSocketStub.instances[0];
+    client.reconnect();
+    const current = WebSocketStub.instances[1];
+    old.onmessage?.({
+      data: JSON.stringify({ event: "message.created", data: {} }),
+    });
+    old.onclose?.({ code: 1006 });
+    current.onmessage?.({
+      data: JSON.stringify({ event: "connection.ready", data: {} }),
+    });
+    current.onmessage?.({
+      data: JSON.stringify({
+        event: "message.created",
+        data: { chatID: "current" },
+      }),
+    });
+    vi.advanceTimersByTime(20_000);
+    expect(onEvent).toHaveBeenCalledTimes(1);
+    expect(WebSocketStub.instances).toHaveLength(2);
+    client.disconnect();
+  });
+
+  it("manual reconnect clears a pending backoff; disconnect never reconnects", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("WebSocket", WebSocketStub);
+    const client = new RealtimeClient();
+    client.connect();
+    WebSocketStub.instances[0].onclose?.({ code: 1006 });
+    client.reconnect();
+    vi.advanceTimersByTime(20_000);
+    expect(WebSocketStub.instances).toHaveLength(2);
+    WebSocketStub.instances[1].onclose?.({ code: 1006 });
+    client.disconnect();
+    vi.advanceTimersByTime(20_000);
+    expect(WebSocketStub.instances).toHaveLength(2);
   });
 });

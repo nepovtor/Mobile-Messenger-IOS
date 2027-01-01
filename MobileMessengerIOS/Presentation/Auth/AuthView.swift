@@ -5,6 +5,8 @@ struct AuthView: View {
     @StateObject private var viewModel: AuthViewModel
     @ObservedObject private var container: AppContainer
     @Environment(\.openURL) private var openURL
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @FocusState private var focusedField: AuthField?
     @State private var isDemoAccountsExpanded = false
     @State private var isBackendSupportExpanded = false
@@ -73,10 +75,10 @@ struct AuthView: View {
                 }
             }
         }
-        .animation(.easeInOut(duration: 0.2), value: viewModel.screenMode)
-        .animation(.easeInOut(duration: 0.2), value: viewModel.credentialMode)
-        .animation(.easeInOut(duration: 0.2), value: viewModel.isCodeSent)
-        .animation(.easeInOut(duration: 0.2), value: viewModel.telegramPairingExpiresIn)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: viewModel.screenMode)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: viewModel.credentialMode)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: viewModel.isCodeSent)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: viewModel.telegramPairingExpiresIn)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
@@ -93,13 +95,59 @@ struct AuthView: View {
     }
 
     private var heroSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Backforth")
-                .font(.largeTitle.weight(.bold))
-                .accessibilityAddTraits(.isHeader)
-            Text("Вход по коду из Telegram")
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: "arrow.left.arrow.right")
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(AppTheme.text)
+                    .frame(width: 52, height: 52)
+                    .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 14))
+                    .accessibilityHidden(true)
+                Text("Backforth")
+                    .font(.largeTitle.weight(.bold))
+                    .foregroundStyle(AppTheme.text)
+                    .accessibilityAddTraits(.isHeader)
+            }
+
+            Text("Вернитесь к разговору.")
+                .font(.title2.weight(.semibold))
+                .foregroundStyle(AppTheme.text)
+            Text("Войдите по номеру телефона и одноразовому коду из Telegram.")
                 .font(.body)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(AppTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var currentStep: Int {
+        if viewModel.isCodeSent { return 2 }
+        if viewModel.telegramPairingExpiresIn != nil { return 1 }
+        return 0
+    }
+
+    @ViewBuilder
+    private var signInSteps: some View {
+        let labels = ["Номер", "Telegram", "Код"]
+        if dynamicTypeSize.isAccessibilitySize {
+            Text("Шаг \(currentStep + 1) из 3: \(labels[currentStep])")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(AppTheme.primary)
+        } else {
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(labels.indices, id: \.self) { index in
+                    VStack(alignment: .leading, spacing: 6) {
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(index <= currentStep ? AppTheme.primary : AppTheme.raised)
+                            .frame(height: 4)
+                        Text(labels[index])
+                            .font(.caption.weight(index == currentStep ? .semibold : .regular))
+                            .foregroundStyle(index == currentStep ? AppTheme.primary : AppTheme.muted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Шаг \(currentStep + 1) из 3: \(labels[currentStep])")
         }
     }
 
@@ -108,6 +156,8 @@ struct AuthView: View {
             Text(stepHeading)
                 .font(.title2.weight(.semibold))
                 .accessibilityAddTraits(.isHeader)
+
+            signInSteps
 
             if let lastUsedLogin = viewModel.lastUsedLogin,
                lastUsedLogin.demoAccount != nil {
@@ -129,7 +179,7 @@ struct AuthView: View {
                 demoAccountsSection
             }
         }
-        .padding(18)
+        .padding(20)
         .background(AuthenticationCardSurface(cornerRadius: 16))
     }
 
@@ -157,18 +207,18 @@ struct AuthView: View {
     private func errorCard(_ message: String) -> some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.circle.fill")
-                .foregroundStyle(Color(uiColor: .systemRed))
+                .foregroundStyle(AppTheme.dangerInk)
 
             Text(message)
                 .font(.footnote.weight(.medium))
-                .foregroundStyle(Color.primary.opacity(0.90))
+                .foregroundStyle(AppTheme.text)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(Color.red.opacity(0.13))
+                .fill(AppTheme.dangerInk.opacity(0.10))
         )
     }
 
@@ -184,13 +234,13 @@ struct AuthView: View {
                     .foregroundStyle(.primary)
                 Text(message)
                     .font(.footnote)
-                    .foregroundStyle(Color.primary.opacity(0.66))
+                    .foregroundStyle(AppTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AuthenticationCardSurface(cornerRadius: 18, fill: Color(uiColor: .secondarySystemGroupedBackground)))
+        .background(AuthenticationCardSurface(cornerRadius: 18, fill: AppTheme.raised))
     }
 
     private var contactField: some View {
@@ -211,7 +261,8 @@ struct AuthView: View {
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 18)
                 .frame(minHeight: 50)
-                .background(fieldBackground)
+                .background(fieldBackground(isFocused: focusedField == .contact))
+                .accessibilityLabel("Номер телефона")
                 .focused($focusedField, equals: .contact)
 
             if !contactHint.isEmpty {
@@ -242,7 +293,7 @@ struct AuthView: View {
     ) {
         Task { @MainActor in
             try? await Task.sleep(for: delay)
-            withAnimation(.easeInOut(duration: 0.28)) {
+            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) {
                 proxy.scrollTo(target, anchor: target == .bottom ? .bottom : .center)
             }
         }
@@ -254,7 +305,7 @@ struct AuthView: View {
 
             Text("Отправьте боту свой контакт, затем вернитесь за кодом.")
                 .font(.subheadline)
-                .foregroundStyle(Color.primary.opacity(0.72))
+                .foregroundStyle(AppTheme.muted)
                 .fixedSize(horizontal: false, vertical: true)
 
             primaryButton(
@@ -268,7 +319,7 @@ struct AuthView: View {
             Button(action: requestCode) {
                 Text("Telegram уже привязан? Получить код")
                     .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.plain)
             .foregroundStyle(viewModel.isContactValid ? AppTheme.aqua : Color.primary.opacity(0.38))
@@ -295,7 +346,7 @@ struct AuthView: View {
             Button(action: linkTelegram) {
                 Text("Открыть Telegram ещё раз")
                     .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.aqua)
@@ -321,7 +372,8 @@ struct AuthView: View {
                 .foregroundStyle(.primary)
                 .padding(.horizontal, 18)
                 .frame(minHeight: 50)
-                .background(fieldBackground)
+                .background(fieldBackground(isFocused: focusedField == .code))
+                .accessibilityLabel("Код подтверждения")
                 .focused($focusedField, equals: .code)
                 .onChange(of: viewModel.code) { _, value in
                     let sanitized = String(value.filter(\.isNumber).prefix(6))
@@ -347,7 +399,7 @@ struct AuthView: View {
             Button(action: requestCode) {
                 Text("Запросить новый код")
                     .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: 44)
             }
             .buttonStyle(.plain)
             .foregroundStyle(AppTheme.aqua)
@@ -363,7 +415,7 @@ struct AuthView: View {
                 HStack(spacing: 12) {
                     Image(systemName: "person.2.fill")
                     Text("Демо-аккаунты")
-                        .font(.system(size: 16, weight: .bold, design: .rounded))
+                        .font(.body.weight(.semibold))
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.down")
                         .rotationEffect(.degrees(isDemoAccountsExpanded ? 180 : 0))
@@ -418,11 +470,11 @@ struct AuthView: View {
                 Task { await viewModel.signInLastUsedDemoAccount() }
             }
             .font(.subheadline.weight(.bold))
-            .buttonStyle(.borderedProminent)
-            .tint(AppTheme.primary)
+            .buttonStyle(LiquidGlassProminentButtonStyle(height: 44))
+            .frame(maxWidth: 100)
         }
         .padding(14)
-        .background(AuthenticationCardSurface(cornerRadius: 18, fill: Color(uiColor: .secondarySystemGroupedBackground)))
+        .background(AuthenticationCardSurface(cornerRadius: 18, fill: AppTheme.raised))
     }
 
     private var shouldShowBackendSupport: Bool {
@@ -449,7 +501,7 @@ struct AuthView: View {
             if isBackendSupportExpanded {
                 Text("На устройстве активен кастомный backend. Если вход или Telegram работают нестабильно, вернитесь на встроенный production backend.")
                     .font(.footnote)
-                    .foregroundStyle(Color.primary.opacity(0.66))
+                    .foregroundStyle(AppTheme.muted)
                     .fixedSize(horizontal: false, vertical: true)
 
                 compactActionButton(
@@ -463,12 +515,13 @@ struct AuthView: View {
         .padding(.vertical, 4)
     }
 
-    private var fieldBackground: some View {
-        RoundedRectangle(cornerRadius: 18, style: .continuous)
-            .fill(Color.primary.opacity(0.10))
+    private func fieldBackground(isFocused: Bool) -> some View {
+        RoundedRectangle(cornerRadius: 12, style: .continuous)
+            .fill(AppTheme.control)
             .overlay {
-                RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    .strokeBorder(Color.primary.opacity(0.18), lineWidth: 1)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(isFocused ? AppTheme.primary : AppTheme.controlBorder,
+                                  lineWidth: isFocused ? 2 : 1)
             }
     }
 
@@ -493,7 +546,7 @@ struct AuthView: View {
             HStack(spacing: 14) {
                 if isLoading {
                     ProgressView()
-                        .tint(.white)
+                        .tint(AppTheme.onAction)
                 } else {
                     Image(systemName: systemImage)
                         .font(.system(size: 20, weight: .semibold))
@@ -527,9 +580,10 @@ struct AuthView: View {
                     .font(.system(size: 16, weight: .semibold))
 
                 Text(title)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .font(.body.weight(.semibold))
+                    .multilineTextAlignment(.center)
             }
-            .frame(height: 54)
+            .frame(minHeight: 54)
         }
         .modifier(
             CompactActionButtonStyleModifier(prominent: prominent)
@@ -604,16 +658,21 @@ struct AuthView: View {
 
 private struct AuthenticationBackdrop: View {
     var body: some View {
-        Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
+        AppTheme.background.ignoresSafeArea()
     }
 }
 
 private struct AuthenticationCardSurface: View {
     let cornerRadius: CGFloat
-    var fill = Color(uiColor: .secondarySystemGroupedBackground)
+    var fill = AppTheme.surface
 
     var body: some View {
-        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).fill(fill)
+        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+            .fill(fill)
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(AppTheme.border, lineWidth: 0.7)
+            }
     }
 }
 
@@ -652,7 +711,7 @@ private struct DemoAccountCard: View {
             Button(action: onSelect) {
                 HStack(spacing: 14) {
                     Circle()
-                        .fill(Color(uiColor: .tertiarySystemFill))
+                        .fill(AppTheme.raised)
                         .frame(width: 54, height: 54)
                         .overlay {
                             Image(systemName: "person.fill")
@@ -665,10 +724,10 @@ private struct DemoAccountCard: View {
                             .font(.body.weight(.semibold))
                             .foregroundStyle(.primary)
                         Text(account.contact)
-                            .font(.system(size: 16, weight: .medium, design: .rounded))
-                            .foregroundStyle(Color.primary.opacity(0.65))
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(AppTheme.muted)
                         Text("Пароль:  \(account.password)")
-                            .font(.system(size: 15, weight: .medium, design: .rounded))
+                            .font(.subheadline.weight(.medium))
                             .foregroundStyle(Color.secondary)
                     }
 
@@ -680,7 +739,7 @@ private struct DemoAccountCard: View {
             Button(action: onQuickSignIn) {
                 Image(systemName: "arrow.up.left")
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(AppTheme.onAction)
                     .frame(width: 44, height: 44)
                     .liquidGlassCircle(
                         tint: AppTheme.primary,

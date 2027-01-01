@@ -6,15 +6,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { MatrixRoomBindingsAndRevocationOutbox20261006160000 } from "../src/database/migrations/20261006160000-MatrixRoomBindingsAndRevocationOutbox";
-import { DataSource } from "typeorm";
+import { DataSource, QueryRunner } from "typeorm";
 import request from "supertest";
 import {
   createTestApp,
   authenticateByCode,
 } from "./support/auth-chat-test-harness";
 import { MatrixRevocationWorker } from "../src/modules/matrix/matrix-revocation.worker";
+import { MatrixService } from "../src/modules/matrix/matrix.service";
 import { SessionService } from "../src/modules/sessions/session.service";
 import { SessionPrincipalType } from "../src/entities/auth-session.entity";
+import { AuthMethod } from "../src/entities/user.entity";
+import { AuthenticatedUser } from "../src/modules/common/authenticated-user";
+import { RealtimeController } from "../src/modules/realtime/realtime.controller";
+import { RealtimeService } from "../src/modules/realtime/realtime.service";
 const url = process.env["E2EE_TEST_DATABASE_URL"];
 if (!url) throw new Error("Isolated migrated PostgreSQL URL required");
 
@@ -170,6 +175,65 @@ test("Matrix lifecycle uses real PostgreSQL transactions and the existing plaint
     },
   );
   await t.test(
+    "descriptor never mixes membership from an old snapshot with a new epoch",
+    async (subtest) => {
+      const id = await chat([bob.userID, outsider.userID]);
+      const service = app.get(MatrixService);
+      const initial = await service.descriptor(alice.userID, id);
+      assert.equal(initial.epoch, 1);
+      assert.equal(initial.participants.length, 3);
+      // Commit a membership change after the first descriptor query has read
+      // its rows. A multi-statement READ COMMITTED implementation used to
+      // return the three old participants alongside the new epoch.
+      const originalQuery = db.query.bind(db);
+      let changed = false;
+      const interception = subtest.mock.method(
+        db,
+        "query",
+        async (
+          statement: string,
+          parameters?: unknown[],
+          runner?: QueryRunner,
+        ) => {
+          const result: unknown = await originalQuery(
+            statement,
+            parameters,
+            runner,
+          );
+          if (
+            !changed &&
+            statement.includes("chat_participants") &&
+            parameters?.[0] === id
+          ) {
+            changed = true;
+            await db.transaction(async (manager) => {
+              await manager.query(
+                "DELETE FROM chat_participants WHERE chat_id=$1 AND user_id=$2",
+                [id, outsider.userID],
+              );
+              await manager.query(
+                "UPDATE chats SET encryption_epoch=2 WHERE id=$1",
+                [id],
+              );
+            });
+          }
+          return result;
+        },
+      );
+      const snapshot = await service.descriptor(alice.userID, id);
+      interception.mock.restore();
+      assert.equal(changed, true);
+      assert.deepEqual(snapshot, initial);
+      const latest = await service.descriptor(alice.userID, id);
+      assert.equal(latest.epoch, 2);
+      assert.equal(latest.participants.length, 2);
+      await assert.rejects(
+        service.descriptor(outsider.userID, id),
+        /Chat unavailable/,
+      );
+    },
+  );
+  await t.test(
     "rollback does not leak a revocation and committed generations remain pending",
     async () => {
       await assert.rejects(
@@ -205,6 +269,12 @@ test("Matrix lifecycle uses real PostgreSQL transactions and the existing plaint
       )[0];
       assert.equal(row.generation, "2");
       assert.equal(row.completed_generation, "0");
+      // The service itself checks caller status in its authorization snapshot,
+      // even when the caller passed an earlier HTTP authentication check.
+      await assert.rejects(
+        app.get(MatrixService).descriptor(bob.userID, chatID),
+        /Chat unavailable/,
+      );
     },
   );
   await t.test(
@@ -398,4 +468,69 @@ test("Matrix lifecycle uses real PostgreSQL transactions and the existing plaint
       },
     );
   }
+  await t.test(
+    "a revoked SSE session cannot receive the next event from PostgreSQL-backed authorization",
+    { timeout: 5000 },
+    async () => {
+      const account = await authenticateByCode(app, "+15550009704");
+      const sessions = app.get(SessionService);
+      const claims = await sessions.verifyAccessToken(
+        account.token,
+        SessionPrincipalType.USER,
+      );
+      const session = await sessions.requireActiveSession(claims);
+      const user: AuthenticatedUser = {
+        sub: account.userID,
+        sid: session.id,
+        jti: claims.jti,
+        role: "user",
+        sessionVersion: claims.sv,
+        deviceUuid: session.deviceUuid,
+        login: account.phone,
+        contact: account.phone,
+        displayName: account.displayName,
+        method: AuthMethod.PHONE,
+        phone: account.phone,
+      };
+      const controller = app.get(RealtimeController);
+      const realtime = app.get(RealtimeService);
+      const messages: unknown[] = [];
+      let firstReceived!: () => void;
+      let closed!: () => void;
+      const first = new Promise<void>((resolve) => {
+        firstReceived = resolve;
+      });
+      const complete = new Promise<void>((resolve) => {
+        closed = resolve;
+      });
+      const stream = controller.events(user).subscribe({
+        next: (event) => {
+          messages.push(event.data);
+          firstReceived();
+        },
+        complete: closed,
+      });
+      try {
+        realtime.sendToUser(user.sub, {
+          event: "message.created",
+          data: { messageID: "before" },
+        });
+        await first;
+        assert.deepEqual(messages, [{ messageID: "before" }]);
+        await db.query(
+          "UPDATE auth_sessions SET revoked_at=clock_timestamp() WHERE id=$1",
+          [session.id],
+        );
+        realtime.sendToUser(user.sub, {
+          event: "message.created",
+          data: { messageID: "after" },
+        });
+        await complete;
+        assert.equal(stream.closed, true);
+        assert.deepEqual(messages, [{ messageID: "before" }]);
+      } finally {
+        stream.unsubscribe();
+      }
+    },
+  );
 });

@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ProfileView: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @State private var confirmsLogout = false
     @EnvironmentObject private var container: AppContainer
     @EnvironmentObject private var sessionStore: SessionStore
     @ObservedObject private var notificationManager = PushNotificationManager.shared
@@ -34,7 +36,13 @@ struct ProfileView: View {
             .scrollIndicators(.hidden)
             .background(backgroundView)
             .navigationTitle("Профиль")
-            .navigationBarTitleDisplayMode(.inline)
+            .navigationBarTitleDisplayMode(.large)
+            .confirmationDialog("Выйти из аккаунта?", isPresented: $confirmsLogout, titleVisibility: .visible) {
+                Button("Выйти", role: .destructive) { viewModel.logout() }
+                Button("Отмена", role: .cancel) { }
+            } message: {
+                Text("Текущая сессия будет завершена.")
+            }
             .refreshable {
                 syncViewModel()
                 await viewModel.refreshProfile()
@@ -56,66 +64,65 @@ struct ProfileView: View {
     }
 
     private var headerCard: some View {
-        VStack(spacing: 16) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 10) {
-                    ProfileStatusBadge(
-                        title: viewModel.accountBadgeTitle,
-                        tone: viewModel.accountBadgeTitle == "Демо-аккаунт" ? .warning : .neutral
-                    )
-
-                    Text(viewModel.displayName)
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.leading)
-
-                    if container.showPhoneNumberInProfile {
-                        Text(viewModel.phone)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-
-                    if container.showTechnicalDetailsInProfile,
-                       let userIDFootnote = viewModel.userIDFootnote {
-                        Text("\(userIDFootnote): \(viewModel.userIDText)")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
+        VStack(alignment: .leading, spacing: 16) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 12) {
+                    BackforthAvatar(initials: viewModel.initials, size: 64)
+                    profileIdentity
                 }
-
-                Spacer(minLength: 16)
-
-                Circle()
-                    .fill(Color(uiColor: .tertiarySystemFill))
-                    .frame(width: 88, height: 88)
-                    .overlay {
-                        Text(viewModel.initials)
-                            .font(.title2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
+            } else {
+                HStack(alignment: .center, spacing: 16) {
+                    BackforthAvatar(initials: viewModel.initials, size: 72)
+                    profileIdentity
+                }
             }
 
-            HStack {
-                ProfileStatusBadge(
-                    title: viewModel.realtimeStatus.title,
-                    tone: realtimeBadgeTone
-                )
-                Spacer()
-                ProfileStatusBadge(
-                    title: viewModel.environmentInfo.badgeTitle,
-                    tone: .neutral
-                )
+            Divider().overlay(AppTheme.border)
+
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) { profileBadges }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { profileBadges }
+                    VStack(alignment: .leading, spacing: 8) { profileBadges }
+                }
             }
         }
-        .padding(22)
-        .liquidGlassCard(
-            cornerRadius: 30,
-            tint: AppTheme.primary,
-            secondaryTint: AppTheme.aqua,
-            innerDarkness: isHighContrastDarkActive ? 0.10 : 0.06
-        )
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .liquidGlassCard(cornerRadius: 16, innerDarkness: isHighContrastDarkActive ? 0.12 : 0.04)
+    }
+
+    private var profileIdentity: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ProfileStatusBadge(
+                title: viewModel.accountBadgeTitle,
+                tone: viewModel.accountBadgeTitle == "Демо-аккаунт" ? .warning : .neutral
+            )
+            Text(viewModel.displayName)
+                .font(.title2.weight(.bold))
+                .foregroundStyle(AppTheme.text)
+                .accessibilityAddTraits(.isHeader)
+            if container.showPhoneNumberInProfile {
+                Text(viewModel.phone)
+                    .font(.subheadline)
+                    .foregroundStyle(AppTheme.muted)
+            }
+            if container.showTechnicalDetailsInProfile,
+               let userIDFootnote = viewModel.userIDFootnote {
+                Text("\(userIDFootnote): \(viewModel.userIDText)")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.muted)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var profileBadges: some View {
+        ProfileStatusBadge(title: viewModel.realtimeStatus.title, tone: realtimeBadgeTone)
+        ProfileStatusBadge(title: viewModel.environmentInfo.badgeTitle, tone: .neutral)
     }
 
     private var accountSection: some View {
@@ -126,7 +133,7 @@ struct ProfileView: View {
                     title: "Телефон",
                     value: viewModel.phone,
                     detail: "Контакт из профиля текущего аккаунта.",
-                    tint: .blue
+                    tint: AppTheme.muted
                 )
 
                 divider
@@ -138,7 +145,7 @@ struct ProfileView: View {
                     title: "Имя в приложении",
                     value: viewModel.displayName,
                     detail: viewModel.accountBadgeDetail,
-                    tint: .green
+                    tint: AppTheme.muted
                 )
 
                 if viewModel.isEditingDisplayName {
@@ -160,7 +167,7 @@ struct ProfileView: View {
                         if let message = viewModel.inlineMessage {
                             Text(message)
                                 .font(.footnote.weight(.medium))
-                                .foregroundStyle(viewModel.didSaveDisplayName ? .green : .red)
+                                .foregroundStyle(viewModel.didSaveDisplayName ? AppTheme.successInk : AppTheme.dangerInk)
                         }
 
                         HStack(spacing: 12) {
@@ -181,7 +188,7 @@ struct ProfileView: View {
                             } label: {
                                 if viewModel.isSavingDisplayName {
                                     ProgressView()
-                                        .tint(.white)
+                                        .tint(AppTheme.onAction)
                                 } else {
                                     Text("Сохранить")
                                 }
@@ -223,7 +230,7 @@ struct ProfileView: View {
                     title: "ID пользователя",
                     value: viewModel.userIDText,
                     detail: "Используется для привязки чатов и сессии к аккаунту.",
-                    tint: .indigo,
+                    tint: AppTheme.muted,
                     monospaced: true
                 )
 
@@ -234,7 +241,7 @@ struct ProfileView: View {
                     title: viewModel.environmentInfo.title,
                     value: viewModel.environmentInfo.badgeTitle,
                     detail: viewModel.environmentInfo.detail,
-                    tint: .orange
+                    tint: AppTheme.muted
                 )
             }
         }
@@ -261,7 +268,7 @@ struct ProfileView: View {
                     ? "Защищён на этом устройстве"
                     : "Нет активного токена",
                 detail: "Значение токена никогда не отображается в профиле.",
-                tint: .purple
+                tint: AppTheme.muted
             )
 
             divider
@@ -271,7 +278,7 @@ struct ProfileView: View {
                 title: "Очистка при выходе",
                 value: "Чаты, сообщения, сессия и соединение очищаются",
                 detail: "При выходе используется безопасная процедура очистки.",
-                tint: .red
+                tint: AppTheme.dangerInk
             )
         }
     }
@@ -284,7 +291,7 @@ struct ProfileView: View {
                     title: "Тема",
                     value: container.appearanceMode.title,
                     detail: "Определяет внешний вид всего приложения.",
-                    tint: .teal
+                    tint: AppTheme.muted
                 )
 
                 Picker("Тема", selection: appearanceBinding) {
@@ -293,6 +300,7 @@ struct ProfileView: View {
                     }
                 }
                 .pickerStyle(.segmented)
+                .tint(AppTheme.primary)
                 .padding(.horizontal, 18)
                 .padding(.bottom, 18)
             }
@@ -305,7 +313,7 @@ struct ProfileView: View {
                 systemImage: "circle.lefthalf.filled",
                 title: "Высокая контрастность",
                 detail: "Делает карточки и текст заметнее в тёмной теме.",
-                tint: .indigo,
+                tint: AppTheme.muted,
                 isOn: highContrastDarkModeBinding
             )
 
@@ -315,7 +323,7 @@ struct ProfileView: View {
                 systemImage: "phone.circle.fill",
                 title: "Показывать телефон",
                 detail: "Отображает номер в шапке и сведениях об аккаунте.",
-                tint: .blue,
+                tint: AppTheme.muted,
                 isOn: showPhoneNumberBinding
             )
 
@@ -325,7 +333,7 @@ struct ProfileView: View {
                 systemImage: "gearshape.2.fill",
                 title: "Технические сведения",
                 detail: "Показывает соединение, безопасность, среду и ID пользователя.",
-                tint: .orange,
+                tint: AppTheme.muted,
                 isOn: showTechnicalDetailsBinding
             )
         }
@@ -350,14 +358,14 @@ struct ProfileView: View {
                     title: "Токен APNs",
                     value: tokenPreview,
                     detail: "Последний токен устройства, полученный на этом iPhone.",
-                    tint: .indigo,
+                    tint: AppTheme.muted,
                     monospaced: true
                 )
             }
 
             divider
 
-            HStack(spacing: 12) {
+            VStack(spacing: 10) {
                 if notificationManager.canRequestAuthorization {
                     Button {
                         Task {
@@ -402,7 +410,6 @@ struct ProfileView: View {
                     )
                 }
 
-                Spacer()
             }
             .padding(.horizontal, 18)
             .padding(.bottom, 18)
@@ -416,7 +423,7 @@ struct ProfileView: View {
                 HStack {
                     Text(message)
                         .font(.footnote.weight(.medium))
-                        .foregroundStyle(viewModel.didSaveDisplayName ? .green : .red)
+                        .foregroundStyle(viewModel.didSaveDisplayName ? AppTheme.successInk : AppTheme.dangerInk)
                     Spacer()
                 }
                 .padding(.horizontal, 18)
@@ -435,7 +442,7 @@ struct ProfileView: View {
                     systemImage: "arrow.clockwise",
                     title: "Обновить профиль",
                     detail: "Загрузить актуальные контактные данные и статус.",
-                    tint: .blue
+                    tint: AppTheme.muted
                 )
             }
             .buttonStyle(.plain)
@@ -444,13 +451,13 @@ struct ProfileView: View {
             divider
 
             Button(role: .destructive) {
-                viewModel.logout()
+                confirmsLogout = true
             } label: {
                 actionRow(
                     systemImage: "rectangle.portrait.and.arrow.right",
                     title: "Выйти из аккаунта",
                     detail: "Безопасно завершить текущую сессию.",
-                    tint: .red,
+                    tint: AppTheme.dangerInk,
                     isDestructive: true
                 )
             }
@@ -502,13 +509,13 @@ struct ProfileView: View {
     private var realtimeAccent: Color {
         switch viewModel.realtimeStatus {
         case .connected:
-            return .green
+            return AppTheme.successInk
         case .connecting:
-            return .blue
+            return AppTheme.infoInk
         case .reconnecting:
-            return .orange
+            return AppTheme.warningInk
         case .disconnected, .failed:
-            return .red
+            return AppTheme.dangerInk
         }
     }
 
@@ -517,18 +524,18 @@ struct ProfileView: View {
         case .authorized:
             switch notificationManager.syncState {
             case .synced:
-                return .green
+                return AppTheme.successInk
             case .registering:
-                return .blue
+                return AppTheme.infoInk
             case .failed:
-                return .red
+                return AppTheme.dangerInk
             case .idle:
-                return .orange
+                return AppTheme.warningInk
             }
         case .denied:
-            return .red
+            return AppTheme.dangerInk
         case .notDetermined, .unknown:
-            return .orange
+            return AppTheme.warningInk
         }
     }
 
@@ -549,6 +556,7 @@ struct ProfileView: View {
 
     private var divider: some View {
         Divider()
+            .overlay(AppTheme.border.opacity(0.45))
             .padding(.leading, 58)
     }
 
@@ -574,8 +582,8 @@ struct ProfileView: View {
         isDestructive: Bool = false
     ) -> some View {
         HStack(spacing: 14) {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(tint.opacity(0.14))
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(AppTheme.raised)
                 .frame(width: 40, height: 40)
                 .overlay {
                     Image(systemName: systemImage)
@@ -586,11 +594,11 @@ struct ProfileView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.body.weight(.semibold))
-                    .foregroundStyle(isDestructive ? .red : .primary)
+                    .foregroundStyle(isDestructive ? AppTheme.dangerInk : AppTheme.text)
 
                 Text(detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.muted)
             }
 
             Spacer()
@@ -611,56 +619,31 @@ struct ProfileView: View {
         tint: Color,
         isOn: Binding<Bool>
     ) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(tint.opacity(0.14))
-                .frame(width: 40, height: 40)
-                .overlay {
+        Toggle(isOn: isOn) {
+            HStack(alignment: .top, spacing: 12) {
+                if !dynamicTypeSize.isAccessibilitySize {
                     Image(systemName: systemImage)
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(tint)
+                        .frame(width: 40, height: 40)
+                        .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 10))
+                        .accessibilityHidden(true)
                 }
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
-
-                Text(detail)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(AppTheme.text)
+                    Text(detail)
+                        .font(.footnote)
+                        .foregroundStyle(AppTheme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-
-            Spacer(minLength: 12)
-
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .tint(tint)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 16)
-    }
-
-    private var headerCardBackgroundStyle: AnyShapeStyle {
-        if isHighContrastDarkActive {
-            return AnyShapeStyle(Color(uiColor: .secondarySystemBackground))
-        }
-        return AnyShapeStyle(Color(uiColor: .systemBackground).opacity(0.72))
-    }
-
-    private var headerCardBorderColor: Color {
-        if isHighContrastDarkActive {
-            return Color.white.opacity(0.18)
-        }
-        return Color.white.opacity(0.24)
-    }
-
-    private var displayNameFieldBackgroundColor: Color {
-        if isHighContrastDarkActive {
-            return Color(uiColor: .tertiarySystemBackground)
-        }
-        return Color(uiColor: .secondarySystemBackground)
+        .tint(AppTheme.primary)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
     }
 
     private var isHighContrastDarkActive: Bool {

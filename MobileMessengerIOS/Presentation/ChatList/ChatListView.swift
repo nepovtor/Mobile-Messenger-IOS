@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct ChatListView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var unreadOnly = false
     @StateObject private var viewModel: ChatListViewModel
     @State private var isShowingCreateSheet = false
     @State private var createdChat: ChatListItem?
@@ -26,6 +29,14 @@ struct ChatListView: View {
                 ChatListBackdrop()
 
                 List {
+                    if !viewModel.isLoading && (!viewModel.chats.isEmpty || unreadOnly) {
+                        Section {
+                            inboxFilters
+                                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                                .listRowSeparator(.hidden)
+                                .listRowBackground(AppTheme.background)
+                        }
+                    }
                     if viewModel.isLoading {
                         Section {
                             ForEach(0..<5, id: \.self) { index in
@@ -38,7 +49,7 @@ struct ChatListView: View {
                                     .listRowSeparator(.visible)
                             }
                         }
-                    } else if viewModel.chats.isEmpty {
+                    } else if visibleChats.isEmpty {
                         Section {
                             emptyState
                                 .padding(.vertical, 16)
@@ -47,7 +58,7 @@ struct ChatListView: View {
                         }
                     } else {
                         Section {
-                            ForEach(viewModel.chats) { chat in
+                            ForEach(visibleChats) { chat in
                                 NavigationLink(value: chat) {
                                     ChatRowView(chat: chat)
                                 }
@@ -58,9 +69,12 @@ struct ChatListView: View {
                                     }
                                 }
                                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                                .listRowBackground(Color.clear)
+                                .listRowBackground(chat.unreadCount > 0 ? AppTheme.selected : AppTheme.surface)
                                 .listRowSeparator(.visible)
+                                .listRowSeparatorTint(AppTheme.border.opacity(0.65))
                             }
+                        } header: {
+                            inboxSummary
                         }
                     }
                 }
@@ -74,7 +88,8 @@ struct ChatListView: View {
                 .navigationDestination(for: ChatListItem.self) { chat in
                     DialogueView(chat: chat, container: container)
                 }
-                .searchable(text: $viewModel.searchQuery, prompt: "Поиск чатов")
+                .searchable(text: $viewModel.searchQuery, placement: .navigationBarDrawer(displayMode: .always),
+                            prompt: "Поиск по чатам")
                 .navigationTitle("Чаты")
                 .navigationBarTitleDisplayMode(.large)
                 .toolbar {
@@ -110,7 +125,7 @@ struct ChatListView: View {
                 .overlay(alignment: .top) {
                     if viewModel.isShowingError && !viewModel.chats.isEmpty {
                         BannerView(message: viewModel.errorMessage)
-                            .transition(.move(edge: .top).combined(with: .opacity))
+                            .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
                             .padding(.horizontal, 16)
                             .padding(.top, 8)
                     }
@@ -153,6 +168,76 @@ struct ChatListView: View {
         }
     }
 
+    private var visibleChats: [ChatListItem] {
+        unreadOnly ? viewModel.chats.filter { $0.unreadCount > 0 } : viewModel.chats
+    }
+
+    private var inboxFilters: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 8) {
+                    filterButton("Все", unread: false)
+                    filterButton("Непрочитанные", unread: true)
+                }
+            } else {
+                HStack(spacing: 8) {
+                    filterButton("Все", unread: false)
+                    filterButton("Непрочитанные", unread: true)
+                }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Фильтр чатов")
+    }
+
+    private func filterButton(_ title: String, unread: Bool) -> some View {
+        let selected = unreadOnly == unread
+        return Button {
+            unreadOnly = unread
+        } label: {
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(selected ? AppTheme.primary : AppTheme.muted)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(selected ? AppTheme.selected : AppTheme.control,
+                            in: RoundedRectangle(cornerRadius: 10))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(selected ? AppTheme.primary : AppTheme.controlBorder, lineWidth: 1.2)
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var inboxSummary: some View {
+        let searching = !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let unread = viewModel.chats.reduce(0) { $0 + max(0, $1.unreadCount) }
+        return HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(searching ? "Результаты поиска" : unreadOnly ? "Непрочитанные чаты" : "Вся переписка")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.text)
+                Text("Чатов: \(visibleChats.count)")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.muted)
+            }
+            Spacer(minLength: 8)
+            if unread > 0 {
+                Text("Непрочитано: \(unread)")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.primary)
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+        .padding(.vertical, 10)
+        .textCase(nil)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
     @ViewBuilder
     private var emptyState: some View {
         if viewModel.isShowingError {
@@ -168,6 +253,16 @@ struct ChatListView: View {
                 .accessibilityIdentifier("retryChatsButton")
             }
             .accessibilityIdentifier("chatListLoadError")
+        } else if unreadOnly {
+            ContentUnavailableView {
+                Label("Нет непрочитанных чатов", systemImage: "checkmark.bubble")
+            } description: {
+                Text("Можно вернуться к полному списку.")
+            } actions: {
+                Button("Показать все") { unreadOnly = false }
+                    .buttonStyle(.bordered)
+            }
+            .accessibilityIdentifier("chatListUnreadEmpty")
         } else if !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             ContentUnavailableView {
                 Label("Ничего не найдено", systemImage: "magnifyingglass")
@@ -190,8 +285,7 @@ struct ChatListView: View {
                 Button("Создать группу") {
                     isShowingCreateSheet = true
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(AppTheme.primary)
+                .buttonStyle(LiquidGlassProminentButtonStyle())
                 .accessibilityIdentifier("createFirstGroupButton")
             }
             .accessibilityIdentifier("chatListEmpty")
@@ -229,7 +323,7 @@ private struct ChatRowView: View {
                 if let participants = chat.participantsSummary {
                     Text("Группа · \(participants)")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.muted)
                         .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                 }
 
@@ -249,7 +343,16 @@ private struct ChatRowView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 11)
+        .padding(.vertical, 13)
+        .overlay(alignment: .leading) {
+            if chat.unreadCount > 0 {
+                RoundedRectangle(cornerRadius: 2)
+                    .fill(AppTheme.primary)
+                    .frame(width: 3, height: 26)
+                    .offset(x: -9)
+                    .accessibilityHidden(true)
+            }
+        }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -281,14 +384,14 @@ private struct ChatRowView: View {
     private var title: some View {
         Text(chat.title)
             .font(.headline.weight(chat.unreadCount > 0 ? .bold : .semibold))
-            .foregroundStyle(.primary)
+            .foregroundStyle(AppTheme.text)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
     }
 
     private var timestamp: some View {
         Text(chat.relativeDateString)
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(AppTheme.muted)
     }
 
     private var preview: some View {
@@ -304,7 +407,7 @@ private struct ChatRowView: View {
 
         return Text(text)
             .font(.subheadline)
-            .foregroundStyle(isTyping && !isHighContrastDarkActive ? AppTheme.primary : Color.secondary)
+            .foregroundStyle(isTyping ? AppTheme.primary : AppTheme.muted)
             .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 2)
     }
 
@@ -313,7 +416,7 @@ private struct ChatRowView: View {
         if chat.unreadCount > 0 {
             Text(chat.unreadCount > 99 ? "99+" : chat.unreadCount.formatted())
                 .font(.caption.weight(.bold).monospacedDigit())
-                .foregroundStyle(.white)
+                .foregroundStyle(AppTheme.onAction)
                 .padding(.horizontal, 8)
                 .padding(.vertical, 4)
                 .background(AppTheme.primary, in: Capsule())
@@ -323,21 +426,7 @@ private struct ChatRowView: View {
     }
 
     private var avatar: some View {
-        Circle()
-            .fill(Color(uiColor: .tertiarySystemFill))
-            .frame(width: 46, height: 46)
-            .overlay {
-                if chat.isGroup {
-                    Image(systemName: "person.2")
-                        .font(.subheadline.weight(.semibold))
-                } else {
-                    Text(chat.initials)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .font(.subheadline.weight(.semibold))
-                }
-            }
-            .foregroundStyle(.secondary)
+        BackforthAvatar(initials: chat.initials, isGroup: chat.isGroup, size: 48)
     }
 
     private var isHighContrastDarkActive: Bool {
@@ -365,7 +454,7 @@ private struct ChatRowSkeleton: View {
         }
         .padding(16)
         .liquidGlassCard(
-            cornerRadius: 24,
+            cornerRadius: 14,
             tint: Color.white,
             secondaryTint: AppTheme.aqua,
             innerDarkness: isHighContrastDarkActive ? 0.08 : 0
@@ -383,14 +472,17 @@ private struct BannerView: View {
     var body: some View {
         HStack {
             Image(systemName: "wifi.slash")
+                .foregroundStyle(AppTheme.warningInk)
+                .accessibilityHidden(true)
             Text(message)
                 .font(.footnote)
             Spacer()
         }
-        .padding()
+        .padding(12)
+        .foregroundStyle(AppTheme.text)
         .liquidGlassCard(
-            cornerRadius: 18,
-            tint: .orange,
+            cornerRadius: 12,
+            tint: AppTheme.warningInk,
             secondaryTint: .white,
             innerDarkness: 0.08
         )
@@ -443,7 +535,7 @@ private struct CreateGroupChatSheet: View {
                 List {
                     Section {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Укажите название и выберите участников.")
+                            Text("Назовите группу и добавьте участников.")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                         }
@@ -455,11 +547,13 @@ private struct CreateGroupChatSheet: View {
                         TextField("Например, Команда iOS", text: $title)
                             .accessibilityLabel("Название группы")
                             .textInputAutocapitalization(.words)
+                            .listRowBackground(AppTheme.surface)
                     }
 
                     Section("Добавить по номеру") {
                         TextField("Номера через запятую", text: $phoneNumbers, axis: .vertical)
                             .keyboardType(.numbersAndPunctuation)
+                            .listRowBackground(AppTheme.surface)
                     }
 
                     if viewModel.isShowingError {
@@ -513,6 +607,7 @@ private struct CreateGroupChatSheet: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel(Text(verbatim: contact.groupSelectionLabel))
                                 .accessibilityAddTraits(isSelected ? .isSelected : [])
+                                .listRowBackground(isSelected ? AppTheme.selected : AppTheme.surface)
                             }
                         }
                     } header: {
@@ -573,32 +668,23 @@ private struct GroupContactRow: View {
     var body: some View {
         HStack(spacing: 14) {
             if !dynamicTypeSize.isAccessibilitySize {
-                Circle()
-                    .fill(AppTheme.primary.opacity(isSelected ? 0.22 : 0.12))
-                    .frame(width: 44, height: 44)
-                    .overlay(
-                        Text(initials)
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .foregroundStyle(AppTheme.primary.opacity(0.9))
-                    )
+                BackforthAvatar(initials: initials, size: 44)
             }
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(contact.displayName)
                     .font(.headline)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(AppTheme.text)
                 Text(contact.contact)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
 
             Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                 .font(.title3)
-                .foregroundStyle(isSelected ? .blue : .secondary)
+                .foregroundStyle(isSelected ? AppTheme.primary : AppTheme.controlBorder)
         }
         .frame(minHeight: 44)
         .contentShape(Rectangle())
@@ -645,7 +731,6 @@ private struct SelectedContactChip: View {
 
 private struct ChatListBackdrop: View {
     var body: some View {
-        Color(uiColor: .systemGroupedBackground)
-            .ignoresSafeArea()
+        AppTheme.background.ignoresSafeArea()
     }
 }

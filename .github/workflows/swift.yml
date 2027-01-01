@@ -17,6 +17,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  test-harness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+
+      - name: Verify isolated test harness behavior
+        run: python3 -m unittest discover -s Scripts/tests -p 'test_*.py'
+
   ios:
     runs-on: macos-latest
     timeout-minutes: 25
@@ -33,128 +48,8 @@ jobs:
 
       - name: Select iOS simulator
         run: |
-          python3 - <<'PY'
-          import json
-          import os
-          import re
-          import subprocess
-          import sys
-
-          PREFERRED_IPHONES = [
-              "iPhone 17 Pro",
-              "iPhone 17",
-              "iPhone 16 Pro",
-              "iPhone 16",
-              "iPhone 16e",
-              "iPhone 15 Pro",
-              "iPhone 15",
-          ]
-
-          def load_json(*args: str) -> dict:
-              return json.loads(subprocess.check_output(args, text=True))
-
-          def version_key(identifier: str) -> tuple[int, ...]:
-              return tuple(int(part) for part in re.findall(r"\d+", identifier))
-
-          devices_by_runtime = load_json(
-              "xcrun", "simctl", "list", "devices", "available", "-j"
-          )["devices"]
-          candidates: list[dict[str, str]] = []
-
-          for runtime_id, devices in devices_by_runtime.items():
-              for device in devices:
-                  if device.get("isAvailable") and device["name"].startswith("iPhone"):
-                      candidates.append(
-                          {
-                              "name": device["name"],
-                              "runtime_id": runtime_id,
-                              "udid": device["udid"],
-                          }
-                      )
-
-          candidates.sort(
-              key=lambda device: (
-                  version_key(device["runtime_id"]),
-                  device["name"],
-              ),
-              reverse=True,
-          )
-
-          selected = None
-          for preferred_name in PREFERRED_IPHONES:
-              selected = next(
-                  (
-                      device
-                      for device in candidates
-                      if device["name"] == preferred_name
-                  ),
-                  None,
-              )
-              if selected is not None:
-                  break
-
-          if selected is None and candidates:
-              selected = candidates[0]
-
-          if selected is None:
-              inventory = load_json(
-                  "xcrun", "simctl", "list", "-j", "devicetypes", "runtimes"
-              )
-              runtimes = [
-                  runtime
-                  for runtime in inventory["runtimes"]
-                  if runtime.get("isAvailable") and runtime.get("platform") == "iOS"
-              ]
-              if not runtimes:
-                  print("No available iOS simulator runtimes found.", file=sys.stderr)
-                  sys.exit(1)
-
-              runtimes.sort(
-                  key=lambda runtime: version_key(runtime["identifier"]),
-                  reverse=True,
-              )
-              device_types = {
-                  device_type["name"]: device_type["identifier"]
-                  for device_type in inventory["devicetypes"]
-                  if device_type.get("productFamily") == "iPhone"
-              }
-
-              selected_name = next(
-                  (
-                      name
-                      for name in PREFERRED_IPHONES
-                      if name in device_types
-                  ),
-                  None,
-              )
-              if selected_name is None:
-                  selected_name = sorted(device_types)[0]
-
-              selected_runtime = runtimes[0]
-              selected_udid = subprocess.check_output(
-                  [
-                      "xcrun",
-                      "simctl",
-                      "create",
-                      f"CI {selected_name}",
-                      device_types[selected_name],
-                      selected_runtime["identifier"],
-                  ],
-                  text=True,
-              ).strip()
-              selected = {
-                  "name": selected_name,
-                  "runtime_id": selected_runtime["identifier"],
-                  "udid": selected_udid,
-              }
-
-          print(
-              f"Selected simulator: {selected['name']} "
-              f"({selected['runtime_id']}) [{selected['udid']}]"
-          )
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"IOS_SIMULATOR_ID={selected['udid']}\n")
-          PY
+          SIMULATOR_ID="$(python3 Scripts/select-ios-simulator.py --create-if-missing)"
+          echo "IOS_SIMULATOR_ID=$SIMULATOR_ID" >> "$GITHUB_ENV"
 
       - name: Run iOS tests
         run: |
@@ -195,13 +90,11 @@ jobs:
           cache-dependency-path: server/package-lock.json
 
       - name: Install locked dependencies
+        id: dependencies
         run: npm ci
 
       - name: Verify registry signatures
         run: npm audit signatures
-
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
 
       - name: Verify formatting
         run: npm run format:check
@@ -251,6 +144,10 @@ jobs:
           export AUTH_ALLOW_TEST_CODE=false
           export COOKIE_SECURE=true
           node -e 'require("./dist/modules/common/runtime-config.js").validateRuntimeConfig()'
+
+      - name: Audit production dependencies
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: npm audit --omit=dev --audit-level=high
 
   oidc-bridge:
     runs-on: ubuntu-latest

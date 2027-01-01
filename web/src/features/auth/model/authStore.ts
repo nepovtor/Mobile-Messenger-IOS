@@ -212,7 +212,11 @@ export const authStore = create<AuthStore>((set, get) => ({
     const current = authGeneration;
     set({ isLoading: true, error: null });
     try {
-      const currentUser = await authApi.getMe();
+      // An empty cookie on cold start is not a login error. Existing sessions
+      // still use the global unauthorized handler and clear feature state.
+      const currentUser = await authApi.getMe(
+        get().isAuthenticated || get().currentUser !== null,
+      );
       if (current !== authGeneration) return;
       set({
         currentUser,

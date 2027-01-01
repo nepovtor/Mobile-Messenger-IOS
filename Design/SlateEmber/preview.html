@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Backforth: Slate & Ember, демонстрация дизайн-системы с вымышленными сообщениями.">
+  <title>Backforth / Slate & Ember</title>
+  <link href="preview-tokens.css" rel="stylesheet">
+  <link href="preview.css" rel="stylesheet">
+</head>
+<body>
+  <main class="board">
+    <header class="board-header">
+      <div class="board-title">
+        <p class="eyebrow">Backforth / дизайн-система</p>
+        <h1>Slate <span>&amp;</span> Ember.</h1>
+        <p class="intro">Спокойная визуальная среда для ежедневного общения.</p>
+      </div>
+      <div class="theme-picker" role="group" aria-label="Цветовая тема макета">
+        <button type="button" data-mode="dark" aria-pressed="true">Тёмная</button>
+        <button type="button" data-mode="light" aria-pressed="false">Светлая</button>
+      </div>
+    </header>
+
+    <p class="preview-label"><span>01 / Интерфейс</span><span>Демонстрационные данные</span></p>
+    <div class="specimen" aria-label="Концепция мессенджера" data-mobile-screen="chat">
+      <aside class="sidebar">
+        <header class="brand">
+          <img src="../../MobileMessengerIOS/Assets.xcassets/AppIcon.appiconset/icon-180.png" alt="" width="40" height="40">
+          <div><strong>Backforth</strong><small>Сообщения</small></div>
+          <span class="visual-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>
+        </header>
+        <div class="search specimen-input">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.4"/><path d="m16 16 4 4"/></svg>
+          <span>Поиск сообщений</span>
+        </div>
+        <div class="inbox-head"><strong>Все чаты</strong><span>4 диалога</span></div>
+        <div class="list" role="list">
+          <article class="conversation selected" role="listitem" aria-current="true">
+            <div class="avatar team" aria-hidden="true">B</div>
+            <div class="conversation-copy"><strong>Команда</strong><p>Анна: Увидимся завтра!</p><small>5 участников</small></div>
+            <div class="conversation-meta"><time>12:48</time><span class="unread" aria-label="2 непрочитанных">2</span></div>
+          </article>
+          <article class="conversation" role="listitem">
+            <div class="avatar olive" aria-hidden="true">АМ</div>
+            <div class="conversation-copy"><strong>Анна Мороз</strong><p>Отправила фотографию</p></div>
+            <div class="conversation-meta"><time>11:32</time></div>
+          </article>
+          <article class="conversation" role="listitem">
+            <div class="avatar grey" aria-hidden="true">М</div>
+            <div class="conversation-copy"><strong>Максим</strong><p>Договорились</p></div>
+            <div class="conversation-meta"><time>Вчера</time></div>
+          </article>
+          <article class="conversation" role="listitem">
+            <div class="avatar violet" aria-hidden="true">К</div>
+            <div class="conversation-copy"><strong>Креативная группа</strong><p>Встреча в пятницу</p></div>
+            <div class="conversation-meta"><time>Вчера</time></div>
+          </article>
+        </div>
+        <div class="profile">
+          <div class="avatar grey" aria-hidden="true">Я</div>
+          <div><strong>Мой профиль</strong><small>Настройки и аккаунт</small></div>
+          <span class="visual-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="8.2"/></svg></span>
+        </div>
+      </aside>
+
+      <section class="thread">
+        <header class="thread-header">
+          <button class="mobile-back" aria-label="Показать список чатов" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>
+          </button>
+          <div class="avatar team" aria-hidden="true">B</div>
+          <div class="thread-title"><h2>Команда</h2><p>5 участников</p></div>
+          <span class="status"><span class="dot" aria-hidden="true"></span> На связи</span>
+        </header>
+        <div class="messages">
+          <p class="date-separator"><span>Сегодня, 1 января</span></p>
+          <div class="message">
+            <div class="avatar olive" aria-hidden="true">А</div>
+            <div class="bubble">
+              <p class="author">Анна</p>
+              <p>Всем привет! Получилось очень уютно. Давайте ещё раз проверим экран чата на телефоне.</p>
+              <time>12:42</time>
+            </div>
+          </div>
+          <div class="message own">
+            <div class="bubble"><p>Да, теперь переписка выглядит гораздо чище. И всё важное под рукой.</p>
+              <div class="receipt"><time>12:44</time><span aria-label="Прочитано">✓✓ <span>Прочитано</span></span></div>
+            </div>
+          </div>
+          <div class="message">
+            <div class="avatar olive" aria-hidden="true">А</div>
+            <div class="bubble"><p class="author">Анна</p><p>Увидимся завтра!</p><time>12:48</time></div>
+          </div>
+        </div>
+        <footer class="composer">
+          <div class="specimen-input composer-field">
+            <span class="visual-icon attach" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 13.5 14.5 7a3 3 0 0 1 4.2 4.2l-8.8 8.7a5 5 0 0 1-7.1-7.1l8.8-8.8"/></svg></span>
+            <span>Сообщение</span>
+          </div>
+          <span class="send" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11.5 20 4l-5 16-3.7-6.5L4 11.5Z"/><path d="m11.3 13.5 4.5-4.2"/></svg></span>
+        </footer>
+      </section>
+    </div>
+    <button class="mobile-return" type="button">Открыть чат «Команда»</button>
+
+    <section class="system" aria-labelledby="system-title">
+      <div class="system-title"><p class="eyebrow">02 / Основа</p><h2 id="system-title">Тепло в деталях.</h2><p>Медный акцент выделяет действие, а сообщения остаются в центре внимания.</p></div>
+      <div class="swatches" aria-label="Семантическая палитра">
+        <div><span class="chip chip-bg"></span><strong>Фон</strong><small>background</small></div>
+        <div><span class="chip chip-surface"></span><strong>Поверхность</strong><small>surface</small></div>
+        <div><span class="chip chip-own"></span><strong>Исходящие</strong><small>bubbleOwn</small></div>
+        <div><span class="chip chip-action"></span><strong>Действие</strong><small>action</small></div>
+      </div>
+      <div class="states" aria-label="Цвета и текст статусов">
+        <span class="status"><span class="dot" aria-hidden="true"></span> На связи</span>
+        <span class="status warning"><span aria-hidden="true">↻</span> Переподключение</span>
+        <span class="status danger"><span aria-hidden="true">!</span> Не отправлено</span>
+      </div>
+    </section>
+    <footer class="board-footer">Статический дизайн-макет · без подключения к аккаунтам и серверу · не подтверждает готовность функций к релизу.</footer>
+  </main>
+  <script>
+    const root = document.documentElement;
+    const themeButtons = [...document.querySelectorAll("[data-mode]")];
+    for (const button of themeButtons) {
+      button.addEventListener("click", () => {
+        root.dataset.theme = button.dataset.mode;
+        for (const item of themeButtons) {
+          item.setAttribute("aria-pressed", String(item === button));
+        }
+      });
+    }
+    const specimen = document.querySelector(".specimen");
+    const mobileBack = document.querySelector(".mobile-back");
+    const mobileReturn = document.querySelector(".mobile-return");
+    mobileBack.addEventListener("click", () => {
+      specimen.dataset.mobileScreen = "list";
+      mobileReturn.focus();
+    });
+    mobileReturn.addEventListener("click", () => {
+      specimen.dataset.mobileScreen = "chat";
+      mobileBack.focus();
+    });
+  </script>
+</body>
+</html>

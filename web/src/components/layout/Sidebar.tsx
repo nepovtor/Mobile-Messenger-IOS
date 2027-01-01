@@ -9,7 +9,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import appIcon from "../../../../MobileMessengerIOS/Assets.xcassets/AppIcon.appiconset/icon-180.png";
 import type { ConnectionState } from "@/features/chat/realtime/realtimeTypes";
@@ -25,6 +25,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { PushNotificationsPanel } from "@/features/push/ui/PushNotificationsPanel";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { ThemeControl } from "@/components/ui/ThemeControl";
 
 export function Sidebar({
   user,
@@ -65,6 +66,8 @@ export function Sidebar({
   const [phone, setPhone] = useState("");
   const [activeTab, setActiveTab] = useState<"chats" | "contacts">("chats");
   const [isMenuOpen, setMenuOpen] = useState(false);
+  const profilePanelId = useId();
+  const profileTrigger = useRef<HTMLButtonElement>(null);
   const [isEditingProfile, setEditingProfile] = useState(false);
   const [displayName, setDisplayName] = useState(user.displayName);
   const [isSavingProfile, setSavingProfile] = useState(false);
@@ -103,7 +106,7 @@ export function Sidebar({
 
   return (
     <aside className="messenger-sidebar flex h-full min-h-0 flex-col">
-      <div className="border-b border-white/8 px-4 py-3 sm:px-5 sm:py-4">
+      <div className="border-b border-[var(--bf-border)] px-4 py-3 sm:px-5 sm:py-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <img
@@ -113,25 +116,41 @@ export function Sidebar({
               className="h-10 w-10 rounded-[14px]"
               draggable={false}
             />
-            <h1 className="truncate text-lg font-semibold text-white">
-              Сообщения
-            </h1>
+            <div className="min-w-0">
+              <p className="bf-wordmark truncate text-xl leading-none">
+                Backforth<span className="text-[var(--bf-accent)]">.</span>
+              </p>
+              <p className="bf-subtitle mt-1 truncate">Мессенджер</p>
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5">
             <Link
               to="/map"
               aria-label="Открыть карту"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/6 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-[var(--bf-text)] transition-colors hover:bg-[var(--bf-hover)] hover:text-[var(--app-focus)]"
             >
               <MapPinned className="h-4.5 w-4.5" />
             </Link>
 
-            <div className="relative">
+            <div
+              className="relative"
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && isMenuOpen) {
+                  event.stopPropagation();
+                  setMenuOpen(false);
+                  setEditingProfile(false);
+                  profileTrigger.current?.focus();
+                }
+              }}
+            >
               <button
                 type="button"
                 aria-label="Профиль"
-                className="relative rounded-xl p-0.5 transition hover:bg-white/6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70"
+                aria-expanded={isMenuOpen}
+                aria-controls={isMenuOpen ? profilePanelId : undefined}
+                ref={profileTrigger}
+                className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl p-0.5 transition-colors hover:bg-[var(--bf-hover)]"
                 onClick={() => {
                   setMenuOpen((value) => !value);
                   setEditingProfile(false);
@@ -143,22 +162,28 @@ export function Sidebar({
                   className="h-10 w-10 rounded-xl text-[11px] shadow-none"
                 />
                 <span
+                  aria-hidden="true"
                   className={clsx(
-                    "absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-slate-950",
+                    "absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-[var(--bf-sidebar)]",
                     connectionDotClass,
                   )}
                 />
               </button>
 
               {isMenuOpen ? (
-                <div className="mobile-sheet-shadow absolute right-0 top-full z-20 mt-2 w-[min(310px,calc(100vw-2rem))] rounded-[20px] border border-white/10 bg-[#181d26] p-3">
-                  <div className="flex items-center gap-3 border-b border-white/8 pb-3">
+                <div
+                  id={profilePanelId}
+                  role="region"
+                  aria-label="Настройки профиля"
+                  className="mobile-sheet-shadow absolute right-0 top-full z-20 mt-2 max-h-[70dvh] w-[min(310px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3"
+                >
+                  <div className="flex items-center gap-3 border-b border-[var(--bf-border)] pb-3">
                     <Avatar name={user.displayName} size="md" />
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-semibold text-white">
+                      <p className="truncate text-sm font-semibold text-[var(--bf-text)]">
                         {user.displayName}
                       </p>
-                      <p className="truncate text-xs text-slate-400">
+                      <p className="truncate text-xs text-[var(--bf-muted)]">
                         {user.phone ?? user.contact}
                       </p>
                       <div className="mt-2">
@@ -171,7 +196,7 @@ export function Sidebar({
                     <div className="space-y-3 pt-3">
                       <div className="space-y-2">
                         <label
-                          className="text-xs font-medium text-slate-300"
+                          className="text-xs font-medium text-[var(--bf-text)]"
                           htmlFor="sidebar-display-name"
                         >
                           Имя
@@ -246,7 +271,7 @@ export function Sidebar({
                     <div className="space-y-2 pt-3">
                       <button
                         type="button"
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-slate-100 transition hover:bg-white/6"
+                        className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-[var(--bf-text)] transition hover:bg-[var(--bf-hover)]"
                         onClick={() => setEditingProfile(true)}
                       >
                         <PencilLine className="h-4 w-4" />
@@ -254,7 +279,7 @@ export function Sidebar({
                       </button>
                       <button
                         type="button"
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-rose-100 transition hover:bg-rose-500/12"
+                        className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-[var(--bf-danger)] transition hover:bg-[var(--bf-danger-bg)]"
                         onClick={onLogout}
                       >
                         <LogOut className="h-4 w-4" />
@@ -263,7 +288,8 @@ export function Sidebar({
                     </div>
                   )}
 
-                  <div className="mt-3 border-t border-white/8 pt-3">
+                  <div className="mt-3 space-y-3 border-t border-[var(--bf-border)] pt-3">
+                    <ThemeControl />
                     <PushNotificationsPanel />
                   </div>
                 </div>
@@ -272,26 +298,36 @@ export function Sidebar({
           </div>
         </div>
 
-        <div className="relative mt-4">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+        <div className="mt-5 flex items-baseline justify-between gap-2">
+          <h1 className="text-2xl font-semibold tracking-[-0.035em] text-[var(--bf-text)]">
+            Сообщения
+          </h1>
+          {chats.length > 0 && (
+            <span className="text-xs tabular-nums text-[var(--bf-muted)]">
+              Диалоги: {chats.length}
+            </span>
+          )}
+        </div>
+        <div className="relative mt-3">
+          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--bf-muted)]" />
           <Input
             aria-label="Поиск"
-            className="h-11 rounded-xl border-white/8 bg-slate-950/70 pl-10 text-[16px] sm:text-sm"
+            className="h-11 pl-10 text-[16px] sm:text-sm"
             placeholder="Поиск чатов и контактов"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
         </div>
 
-        <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl border border-white/8 bg-white/3 p-1">
+        <div className="mt-3 grid grid-cols-2 gap-2">
           <button
             type="button"
             aria-pressed={activeTab === "chats"}
             className={clsx(
-              "flex min-h-11 items-center justify-center gap-2 rounded-[14px] px-3 py-2.5 text-sm font-medium transition",
+              "flex min-h-11 items-center justify-center gap-2 rounded-t-md border-b-2 border-transparent px-2 py-2.5 text-sm font-semibold transition-colors",
               activeTab === "chats"
-                ? "bg-white/9 text-white"
-                : "text-slate-400 hover:bg-white/5 hover:text-slate-100",
+                ? "!border-[var(--bf-selection-edge)] bg-[var(--bf-selected)] text-[var(--bf-text)]"
+                : "text-[var(--bf-muted)] hover:bg-[var(--bf-hover)] hover:text-[var(--bf-text)]",
             )}
             onClick={() => setActiveTab("chats")}
           >
@@ -302,10 +338,10 @@ export function Sidebar({
             type="button"
             aria-pressed={activeTab === "contacts"}
             className={clsx(
-              "flex min-h-11 items-center justify-center gap-2 rounded-[14px] px-3 py-2.5 text-sm font-medium transition",
+              "flex min-h-11 items-center justify-center gap-2 rounded-t-md border-b-2 border-transparent px-2 py-2.5 text-sm font-semibold transition-colors",
               activeTab === "contacts"
-                ? "bg-white/9 text-white"
-                : "text-slate-400 hover:bg-white/5 hover:text-slate-100",
+                ? "!border-[var(--bf-selection-edge)] bg-[var(--bf-selected)] text-[var(--bf-text)]"
+                : "text-[var(--bf-muted)] hover:bg-[var(--bf-hover)] hover:text-[var(--bf-text)]",
             )}
             onClick={() => setActiveTab("contacts")}
           >
@@ -321,18 +357,25 @@ export function Sidebar({
             chats={filteredChats}
             selectedChatId={selectedChatId}
             isLoading={isLoading}
+            emptyMessage={query.trim() ? "Чаты не найдены" : undefined}
             onSelect={onSelectChat}
           />
         ) : (
           <div className="space-y-3 px-2 pb-3">
-            <div className="rounded-xl border border-white/8 bg-white/3 p-3">
+            <div className="rounded-xl border border-[var(--bf-border)] bg-[var(--bf-surface)] p-3">
+              <h2 className="mb-2 text-sm font-semibold text-[var(--bf-text)]">
+                Новый контакт
+              </h2>
               <div className="flex gap-2">
                 <Input
                   aria-label="Телефон контакта"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="off"
                   placeholder="+375291234567"
                   value={phone}
                   onChange={(event) => setPhone(event.target.value)}
-                  className="h-11 rounded-[14px] border-white/8 bg-slate-950/72 text-[16px] sm:text-sm"
+                  className="h-11 min-w-0 text-[16px] sm:text-sm"
                 />
                 <Button
                   className="h-11 shrink-0 px-4"
@@ -360,15 +403,15 @@ export function Sidebar({
                 ))}
               </div>
             ) : filteredContacts.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-white/8 bg-white/3 px-4 py-8 text-center text-sm text-slate-400">
-                Нет контактов
+              <div className="rounded-xl border border-dashed border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-8 text-center text-sm text-[var(--bf-muted)]">
+                {query.trim() ? "Контакты не найдены" : "Нет контактов"}
               </div>
             ) : (
               <div className="space-y-1">
                 {filteredContacts.map((contact) => (
                   <div
                     key={contact.id}
-                    className="flex items-center gap-2 rounded-xl px-2 py-2 transition hover:bg-white/4"
+                    className="flex items-center gap-2 rounded-xl px-2 py-2 transition hover:bg-[var(--bf-hover)]"
                   >
                     <button
                       type="button"
@@ -379,26 +422,26 @@ export function Sidebar({
                     >
                       <Avatar name={contact.displayName} size="sm" />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-sm font-medium text-white">
+                        <p className="truncate text-sm font-medium text-[var(--bf-text)]">
                           {contact.displayName}
                         </p>
-                        <p className="truncate text-xs text-slate-400">
+                        <p className="truncate text-xs text-[var(--bf-muted)]">
                           {contact.phone}
                         </p>
                       </div>
                       {openingContactId === contact.id ? (
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[11px] text-[var(--bf-muted)]">
                           Открытие...
                         </span>
                       ) : (
-                        <UserRound className="h-4 w-4 text-slate-500" />
+                        <UserRound className="h-4 w-4 text-[var(--bf-muted)]" />
                       )}
                     </button>
 
                     <button
                       type="button"
-                      aria-label="Удалить контакт"
-                      className="rounded-[14px] p-2 text-slate-500 transition hover:bg-rose-500/12 hover:text-rose-100"
+                      aria-label={`Удалить контакт ${contact.displayName}`}
+                      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-[var(--bf-muted)] transition-colors hover:bg-[var(--bf-danger-bg)] hover:text-[var(--bf-danger)]"
                       disabled={removingContactId === contact.id}
                       onClick={() => {
                         void onRemoveContact(contact);
@@ -413,18 +456,24 @@ export function Sidebar({
           </div>
         )}
       </div>
+      <footer className="flex min-h-14 shrink-0 items-center justify-between gap-3 border-t border-[var(--bf-border)] px-4 py-2 pb-[max(0.5rem,var(--safe-bottom))]">
+        <p className="min-w-0 truncate text-xs font-medium text-[var(--bf-muted)]">
+          {user.displayName}
+        </p>
+        <ConnectionBadge state={connectionState} />
+      </footer>
     </aside>
   );
 }
 
 function getConnectionDotClass(state: ConnectionState) {
   if (state === "connected") {
-    return "bg-emerald-400";
+    return "bg-[var(--bf-success)]";
   }
 
   if (state === "connecting" || state === "reconnecting") {
-    return "bg-amber-400";
+    return "bg-[var(--bf-warning)]";
   }
 
-  return "bg-rose-400";
+  return "bg-[var(--bf-danger)]";
 }

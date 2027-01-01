@@ -14,6 +14,7 @@ Start with the [project README](../README.md) for implemented features, local se
 | [Cloudways PM2](cloudways-pm2-run.md) | Alternative backend process-management runbook |
 | [Backup and restore](BACKUP_RESTORE.md) | Database/storage backup and recovery procedure |
 | [Incident response](INCIDENT_RESPONSE.md) | Containment, revocation, logging, and retention procedures |
+| [QA verification guide](QA_VERIFICATION.md) | Local check recipes, interoperability gates, and release evidence |
 | [App Store release checklist](../AppStoreReleaseChecklist.md) | Native app configuration, signing, APNs, device QA, and submission |
 | [Screenshot inventory](screenshots/README.md) | Existing captures and views still needed |
 

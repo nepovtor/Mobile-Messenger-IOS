@@ -21,7 +21,11 @@ export function MessengerPage() {
     MatrixBackendConfig | null | undefined
   >();
   const [configOwner, setConfigOwner] = useState<string>();
-  const [matrixError, setMatrixError] = useState<string | null>(null);
+  const [matrixError, setMatrixError] = useState<{
+    owner: string;
+    message: string;
+  } | null>(null);
+  const [configAttempt, setConfigAttempt] = useState(0);
   const navigate = useNavigate();
   const { currentUser, isAuthenticated, error, clearError, updateDisplayName } =
     authStore();
@@ -51,17 +55,18 @@ export function MessengerPage() {
       })
       .catch(() => {
         if (active)
-          setMatrixError(
-            "Не удалось проверить настройки защищённой переписки. Обновите страницу",
-          );
+          setMatrixError({
+            owner: userID,
+            message: "Не удалось проверить настройки защищённой переписки.",
+          });
       });
     return () => {
       active = false;
     };
-  }, [isAuthenticated, userID]);
+  }, [isAuthenticated, userID, configAttempt]);
 
   useEffect(() => {
-    if (!isAuthenticated || !currentUser) {
+    if (!isAuthenticated || !userID) {
       navigate("/", { replace: true });
       return;
     }
@@ -140,7 +145,6 @@ export function MessengerPage() {
       realtimeStore.getState().clear();
     };
   }, [
-    currentUser,
     configOwner,
     userID,
     matrixConfig,
@@ -166,15 +170,27 @@ export function MessengerPage() {
     return null;
   }
 
-  if (matrixError)
+  if (matrixError && matrixError.owner === userID)
     return (
-      <main className="p-6 text-slate-200">
-        <p role="alert">{matrixError}</p>
+      <main className="p-6 text-[var(--bf-text)]">
+        <p role="alert">{matrixError.message}</p>
+        <button
+          type="button"
+          className="mt-4 rounded-xl border border-[var(--bf-control-border)] px-4 py-3"
+          onClick={() => {
+            setMatrixError(null);
+            setConfigAttempt((attempt) => attempt + 1);
+          }}
+        >
+          Повторить проверку
+        </button>
       </main>
     );
   if (matrixConfig === undefined || configOwner !== userID)
     return (
-      <main className="p-6 text-slate-200">Проверяем настройки переписки…</main>
+      <main className="p-6 text-[var(--bf-text)]">
+        Проверяем настройки переписки…
+      </main>
     );
   if (
     matrixConfig &&
@@ -183,13 +199,15 @@ export function MessengerPage() {
     )
   )
     return (
-      <main className="p-6 text-slate-200">Проверяем настройки аккаунта…</main>
+      <main className="p-6 text-[var(--bf-text)]">
+        Проверяем настройки аккаунта…
+      </main>
     );
   if (matrixConfig)
     return (
       <Suspense
         fallback={
-          <main className="p-6 text-slate-200">
+          <main className="p-6 text-[var(--bf-text)]">
             Открываем защищённую переписку…
           </main>
         }

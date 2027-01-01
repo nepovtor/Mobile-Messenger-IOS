@@ -12,23 +12,26 @@ export function Badge({
   return (
     <span
       className={clsx(
-        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em]",
-        tone === "neutral" && "border-white/10 bg-white/[0.06] text-slate-300",
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium leading-snug",
+        tone === "neutral" &&
+          "border-[var(--bf-border)] bg-[var(--bf-hover)] text-[var(--bf-text)]",
         tone === "success" &&
-          "border-emerald-400/20 bg-emerald-400/12 text-emerald-100",
+          "border-[var(--bf-border)] bg-[var(--bf-success-bg)] text-[var(--bf-success)]",
         tone === "warning" &&
-          "border-amber-400/20 bg-amber-400/12 text-amber-100",
-        tone === "danger" && "border-rose-500/20 bg-rose-500/12 text-rose-100",
+          "border-[var(--bf-border)] bg-[var(--bf-warning-bg)] text-[var(--bf-warning)]",
+        tone === "danger" &&
+          "border-[var(--bf-border)] bg-[var(--bf-danger-bg)] text-[var(--bf-danger)]",
       )}
     >
       {pulseDot ? (
         <span
+          aria-hidden="true"
           className={clsx(
             "h-1.5 w-1.5 rounded-full",
-            tone === "neutral" && "bg-slate-300",
-            tone === "success" && "bg-emerald-300",
-            tone === "warning" && "bg-amber-300",
-            tone === "danger" && "bg-rose-300",
+            tone === "neutral" && "bg-[var(--bf-muted)]",
+            tone === "success" && "bg-[var(--bf-success)]",
+            tone === "warning" && "bg-[var(--bf-warning)]",
+            tone === "danger" && "bg-[var(--bf-danger)]",
           )}
         />
       ) : null}

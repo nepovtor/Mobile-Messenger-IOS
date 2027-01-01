@@ -9,6 +9,7 @@ export function useMatrixHistory(
 ) {
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{
+    session: MatrixSession;
     chatID: string;
     messages: SecureMessage[];
     error?: string;
@@ -24,10 +25,12 @@ export function useMatrixHistory(
       const current = ++request;
       try {
         const messages = await transport.history(chatID);
-        if (active && request === current) setResult({ chatID, messages });
+        if (active && request === current)
+          setResult({ session, chatID, messages });
       } catch (error) {
         if (active && request === current)
           setResult({
+            session,
             chatID,
             messages: [],
             error:
@@ -53,9 +56,24 @@ export function useMatrixHistory(
       client.removeListener(ClientEvent.Sync, changed);
     };
   }, [session, chatID, revision]);
+  // Never show a previously unlocked account's history while a new session
+  // opens the same chat ID. The ready indicator is tied to actual history.
+  const current =
+    result?.chatID === chatID && result.session === session
+      ? result
+      : undefined;
+  const status =
+    !session || !chatID
+      ? "idle"
+      : !current
+        ? "loading"
+        : current.error
+          ? "error"
+          : "ready";
   return {
-    messages: result?.chatID === chatID && session ? result.messages : [],
-    error: result?.chatID === chatID && session ? result.error : undefined,
+    messages: current?.messages ?? [],
+    error: current?.error,
+    status,
     refresh,
   };
 }

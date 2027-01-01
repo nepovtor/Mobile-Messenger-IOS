@@ -58,7 +58,7 @@ export function LoginForm({
 
   return (
     <form
-      className="space-y-5"
+      className="space-y-4"
       onSubmit={async (event) => {
         event.preventDefault();
         if (!phone.trim() || !code.trim()) {
@@ -72,17 +72,17 @@ export function LoginForm({
         }
       }}
     >
-      <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/8 bg-black/20 p-1">
+      <div className="grid grid-cols-2 gap-2 rounded-xl border border-[var(--bf-border)] bg-[var(--bf-control)] p-1">
         {authModes.map((mode) => (
           <button
             key={mode.value}
             type="button"
             aria-pressed={authMode === mode.value}
             className={clsx(
-              "rounded-lg px-4 py-3 text-sm font-medium transition",
+              "min-h-11 rounded-lg border-b-2 border-transparent px-3 py-2.5 text-sm font-semibold transition-colors",
               authMode === mode.value
-                ? "bg-white/[0.1] text-white"
-                : "text-slate-400 hover:bg-white/[0.05] hover:text-slate-100",
+                ? "!border-[var(--bf-selection-edge)] bg-[var(--bf-selected)] text-[var(--bf-text)]"
+                : "text-[var(--bf-muted)] hover:bg-[var(--bf-hover)] hover:text-[var(--bf-text)]",
             )}
             onClick={() => {
               setAuthMode(mode.value);
@@ -96,7 +96,10 @@ export function LoginForm({
 
       <div className="space-y-4">
         <div className="space-y-2">
-          <label className="text-sm font-medium text-slate-100" htmlFor="phone">
+          <label
+            className="text-sm font-medium text-[var(--bf-text)]"
+            htmlFor="phone"
+          >
             Телефон
           </label>
           <Input
@@ -122,25 +125,6 @@ export function LoginForm({
             placeholder="+375291234567"
           />
         </div>
-
-        <div className="space-y-2">
-          <label className="text-sm font-medium text-slate-100" htmlFor="code">
-            Код
-          </label>
-          <Input
-            id="code"
-            autoComplete="one-time-code"
-            inputMode="numeric"
-            aria-label="Код"
-            value={code}
-            onChange={(event) => {
-              setCode(event.target.value);
-              resetFeedback();
-            }}
-            placeholder="123456"
-            maxLength={6}
-          />
-        </div>
       </div>
 
       {status && !error ? (
@@ -155,44 +139,76 @@ export function LoginForm({
         </InlineAlert>
       ) : null}
 
-      {showTelegramButton ? (
-        <div className="flex justify-end">
+      <div className="space-y-3 rounded-xl border border-[var(--bf-border)] bg-[var(--bf-sidebar)] p-3.5">
+        <p className="text-sm font-medium text-[var(--bf-text)]">
+          Подтверждение номера
+        </p>
+        <p className="text-xs leading-5 text-[var(--bf-muted)]">
+          Отправьте боту свой контакт, затем запросите код.
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {showTelegramButton ? (
+            <Button
+              type="button"
+              variant="secondary"
+              block
+              size="sm"
+              isLoading={pendingAction === "pairing"}
+              disabled={isLoading || !telegramStartUrl}
+              onClick={() => {
+                if (telegramStartUrl)
+                  window.open(
+                    telegramStartUrl,
+                    "_blank",
+                    "noopener,noreferrer",
+                  );
+              }}
+            >
+              Открыть Telegram
+            </Button>
+          ) : null}
           <Button
+            block
             type="button"
-            variant="ghost"
+            variant="secondary"
             size="sm"
-            isLoading={pendingAction === "pairing"}
-            disabled={isLoading || !telegramStartUrl}
-            className="rounded-lg px-0 text-cyan-100 hover:bg-transparent hover:text-cyan-50"
+            isLoading={pendingAction === "code"}
+            disabled={isLoading || !phone.trim() || !telegramStartUrl}
             onClick={() => {
-              if (telegramStartUrl) {
-                window.open(telegramStartUrl, "_blank", "noopener,noreferrer");
-              }
+              void onRequestCode({ phone }).catch(() => undefined);
             }}
           >
-            Открыть Telegram
+            Получить код
           </Button>
         </div>
-      ) : null}
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Button
-          block
-          type="button"
-          variant="secondary"
-          isLoading={pendingAction === "code"}
-          disabled={isLoading || !phone.trim() || !telegramStartUrl}
-          onClick={() => {
-            void onRequestCode({ phone }).catch(() => undefined);
-          }}
+      </div>
+      <div className="space-y-2">
+        <label
+          className="text-sm font-medium text-[var(--bf-text)]"
+          htmlFor="code"
         >
-          Получить код
-        </Button>
+          Код
+        </label>
+        <Input
+          id="code"
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          aria-label="Код"
+          value={code}
+          onChange={(event) => {
+            setCode(event.target.value);
+            resetFeedback();
+          }}
+          placeholder="123456"
+          maxLength={6}
+        />
+      </div>
+      <div>
         <Button
           block
           type="submit"
           isLoading={pendingAction === "verify"}
-          variant={codeSent ? "primary" : "secondary"}
+          variant={codeSent || code.trim() ? "primary" : "secondary"}
           disabled={isLoading || !phone.trim() || !code.trim()}
         >
           {submitLabel}

@@ -173,35 +173,35 @@ export function MapPage() {
                 <Compass className="h-3.5 w-3.5" />
                 Контакты
               </div>
-              <h1 className="mt-4 text-3xl font-semibold text-white sm:text-4xl">
+              <h1 className="mt-4 text-3xl font-semibold text-[var(--bf-text)] sm:text-4xl">
                 Карта
               </h1>
-              <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-300">
+              <p className="mt-3 max-w-2xl text-sm leading-7 text-[var(--bf-text)]">
                 Покажите своё местоположение или откройте чат прямо с карты.
               </p>
             </div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
               <Card className="p-4">
-                <p className="app-mono text-[11px] uppercase tracking-[0.2em] text-slate-500">
+                <p className="app-mono text-[11px] uppercase tracking-[0.2em] text-[var(--bf-muted)]">
                   Геопозиция
                 </p>
-                <p className="mt-2 text-sm font-semibold text-white">
+                <p className="mt-2 text-sm font-semibold text-[var(--bf-text)]">
                   {myLocation?.sharingEnabled ? "Включена" : "Выключена"}
                 </p>
               </Card>
               <Card className="p-4">
-                <p className="app-mono text-[11px] uppercase tracking-[0.2em] text-slate-500">
+                <p className="app-mono text-[11px] uppercase tracking-[0.2em] text-[var(--bf-muted)]">
                   Контакты
                 </p>
-                <p className="mt-2 text-sm font-semibold text-white">
+                <p className="mt-2 text-sm font-semibold text-[var(--bf-text)]">
                   {contactLocations.length} на карте
                 </p>
               </Card>
               <Card className="p-4">
-                <p className="app-mono text-[11px] uppercase tracking-[0.2em] text-slate-500">
+                <p className="app-mono text-[11px] uppercase tracking-[0.2em] text-[var(--bf-muted)]">
                   Соединение
                 </p>
-                <p className="mt-2 text-sm font-semibold capitalize text-white">
+                <p className="mt-2 text-sm font-semibold capitalize text-[var(--bf-text)]">
                   {(
                     {
                       connected: "В сети",
@@ -219,7 +219,7 @@ export function MapPage() {
         </Card>
 
         <div className="grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
-          <aside className="app-shell rounded-[34px] p-4">
+          <aside className="app-shell rounded-2xl p-4">
             <div className="space-y-4">
               <WorkspaceSwitcher />
               <UserMenu
@@ -232,13 +232,13 @@ export function MapPage() {
                 myLocation={myLocation}
                 contacts={contactLocations}
               />
-              <div className="rounded-[30px] border border-white/10 bg-white/[0.05] p-4">
+              <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] p-4">
                 <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-white">
-                      Location controls
+                    <p className="text-sm font-semibold text-[var(--bf-text)]">
+                      Управление геопозицией
                     </p>
-                    <p className="mt-2 text-xs leading-5 text-slate-400">
+                    <p className="mt-2 text-xs leading-5 text-[var(--bf-muted)]">
                       Всё управление картой происходит вручную. Геопозиция не
                       запрашивается без вашего действия.
                     </p>
@@ -283,10 +283,10 @@ export function MapPage() {
             <Card className="app-shell p-4">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-xl font-semibold text-white">
+                  <h2 className="text-xl font-semibold text-[var(--bf-text)]">
                     Shared location map
                   </h2>
-                  <p className="mt-1 text-sm text-slate-400">
+                  <p className="mt-1 text-sm text-[var(--bf-muted)]">
                     На карте видны только актуальные точки, которыми кто-то
                     поделился добровольно.
                   </p>
@@ -304,11 +304,11 @@ export function MapPage() {
               {isLoading ? (
                 <div className="space-y-3">
                   <Skeleton className="h-8 w-48" />
-                  <Skeleton className="h-[560px] rounded-[30px]" />
+                  <Skeleton className="h-[560px] rounded-2xl" />
                 </div>
               ) : contactLocations.length === 0 &&
                 !myLocation?.sharingEnabled ? (
-                <div className="flex h-[560px] items-center justify-center rounded-[30px] border border-dashed border-white/10 bg-white/[0.04] px-6 text-center text-sm text-slate-400">
+                <div className="flex h-[560px] items-center justify-center rounded-2xl border border-dashed border-[var(--bf-border)] bg-[var(--bf-hover)] px-6 text-center text-sm text-[var(--bf-muted)]">
                   Лента локаций пока пуста. Включите шаринг для своей точки или
                   дождитесь, пока контакт опубликует свою.
                 </div>

@@ -40,15 +40,18 @@ struct MobileMessengerIOSApp: App {
         UIView.appearance().tintColor = AppTheme.primaryUIColor
 
         let navigationAppearance = UINavigationBarAppearance()
-        navigationAppearance.configureWithDefaultBackground()
-        navigationAppearance.shadowColor = .clear
-        navigationAppearance.largeTitleTextAttributes = [.foregroundColor: UIColor.label]
-        navigationAppearance.titleTextAttributes = [.foregroundColor: UIColor.label]
+        navigationAppearance.configureWithOpaqueBackground()
+        navigationAppearance.backgroundColor = AppTheme.backgroundUIColor
+        navigationAppearance.shadowColor = AppTheme.borderUIColor
+        navigationAppearance.largeTitleTextAttributes = [.foregroundColor: AppTheme.textUIColor]
+        navigationAppearance.titleTextAttributes = [.foregroundColor: AppTheme.textUIColor]
 
         let navigationScrollEdgeAppearance = UINavigationBarAppearance()
-        navigationScrollEdgeAppearance.configureWithTransparentBackground()
-        navigationScrollEdgeAppearance.largeTitleTextAttributes = [.foregroundColor: UIColor.label]
-        navigationScrollEdgeAppearance.titleTextAttributes = [.foregroundColor: UIColor.label]
+        navigationScrollEdgeAppearance.configureWithOpaqueBackground()
+        navigationScrollEdgeAppearance.backgroundColor = AppTheme.backgroundUIColor
+        navigationScrollEdgeAppearance.shadowColor = .clear
+        navigationScrollEdgeAppearance.largeTitleTextAttributes = [.foregroundColor: AppTheme.textUIColor]
+        navigationScrollEdgeAppearance.titleTextAttributes = [.foregroundColor: AppTheme.textUIColor]
 
         UINavigationBar.appearance().standardAppearance = navigationAppearance
         UINavigationBar.appearance().compactAppearance = navigationAppearance
@@ -56,15 +59,21 @@ struct MobileMessengerIOSApp: App {
         UINavigationBar.appearance().tintColor = AppTheme.primaryUIColor
 
         let tabBarAppearance = UITabBarAppearance()
-        tabBarAppearance.configureWithDefaultBackground()
+        tabBarAppearance.configureWithOpaqueBackground()
+        tabBarAppearance.backgroundColor = AppTheme.sidebarUIColor
+        tabBarAppearance.shadowColor = AppTheme.borderUIColor
 
-        let selectedAppearance = tabBarAppearance.stackedLayoutAppearance.selected
-        selectedAppearance.iconColor = AppTheme.primaryUIColor
-        selectedAppearance.titleTextAttributes = [.foregroundColor: AppTheme.primaryUIColor]
-
-        let normalAppearance = tabBarAppearance.stackedLayoutAppearance.normal
-        normalAppearance.iconColor = UIColor.secondaryLabel
-        normalAppearance.titleTextAttributes = [.foregroundColor: UIColor.secondaryLabel]
+        for layout in [tabBarAppearance.stackedLayoutAppearance,
+                       tabBarAppearance.inlineLayoutAppearance,
+                       tabBarAppearance.compactInlineLayoutAppearance] {
+            layout.selected.iconColor = AppTheme.primaryUIColor
+            layout.selected.titleTextAttributes = [
+                .foregroundColor: AppTheme.primaryUIColor,
+                .font: UIFont.systemFont(ofSize: 11, weight: .semibold)
+            ]
+            layout.normal.iconColor = AppTheme.mutedUIColor
+            layout.normal.titleTextAttributes = [.foregroundColor: AppTheme.mutedUIColor]
+        }
 
         UITabBar.appearance().standardAppearance = tabBarAppearance
         UITabBar.appearance().scrollEdgeAppearance = tabBarAppearance

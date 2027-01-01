@@ -11,6 +11,7 @@ import type { CurrentUser } from "@/features/auth/types/auth";
 import type { ContactEntry } from "@/features/contacts/types/contact";
 import { mapContactErrorMessage, validateContactPhone } from "@/utils/contacts";
 import { ChatPanel } from "@/components/layout/ChatPanel";
+import { EmptyState } from "@/components/layout/EmptyState";
 import { Sidebar } from "@/components/layout/Sidebar";
 
 export function AppShell({
@@ -43,6 +44,12 @@ export function AppShell({
   const connectionState = realtimeStore((state) => state.connectionState);
   const realtimeError = realtimeStore((state) => state.lastError);
   const [isSidebarOpen, setSidebarOpen] = useState(true);
+  const [isNarrowViewport, setNarrowViewport] = useState(
+    () => window.innerWidth < 768,
+  );
+  const [isDocumentVisible, setDocumentVisible] = useState(
+    () => document.visibilityState !== "hidden",
+  );
   const [contacts, setContacts] = useState<ContactEntry[]>([]);
   const [isLoadingContacts, setLoadingContacts] = useState(false);
   const [isAddingContact, setAddingContact] = useState(false);
@@ -58,6 +65,19 @@ export function AppShell({
     [chats, selectedChatId],
   );
   const chatIdFromUrl = searchParams.get("chatId");
+  const canShowChat = !isNarrowViewport || !isSidebarOpen;
+
+  useEffect(() => {
+    const resize = () => setNarrowViewport(window.innerWidth < 768);
+    const visibility = () =>
+      setDocumentVisible(document.visibilityState !== "hidden");
+    window.addEventListener("resize", resize);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, []);
 
   useEffect(() => {
     let isCancelled = false;
@@ -101,10 +121,14 @@ export function AppShell({
   }, [currentUser.userID]);
 
   useEffect(() => {
-    if (selectedChatId && !messagesByChatId[selectedChatId]) {
+    if (selectedChatId) void loadMessages(selectedChatId);
+  }, [loadMessages, selectedChatId]);
+
+  useEffect(() => {
+    if (connectionState === "connected" && selectedChatId) {
       void loadMessages(selectedChatId);
     }
-  }, [loadMessages, messagesByChatId, selectedChatId]);
+  }, [connectionState, loadMessages, selectedChatId]);
 
   useEffect(() => {
     if (!chatError) {
@@ -216,7 +240,12 @@ export function AppShell({
       .reverse()
       .find((message) => message.authorID !== currentUser.userID);
 
-    if (!latestIncoming || latestIncoming.status === "read") {
+    if (
+      !latestIncoming ||
+      latestIncoming.status === "read" ||
+      !isDocumentVisible ||
+      !canShowChat
+    ) {
       return;
     }
 
@@ -226,9 +255,17 @@ export function AppShell({
         messageID: latestIncoming.id,
       });
     } catch {
-      void chatApi.markRead(selectedChat.id, latestIncoming.id);
+      void chatApi
+        .markRead(selectedChat.id, latestIncoming.id)
+        .catch(() => undefined);
     }
-  }, [currentUser.userID, messagesByChatId, selectedChat]);
+  }, [
+    currentUser.userID,
+    messagesByChatId,
+    selectedChat,
+    canShowChat,
+    isDocumentVisible,
+  ]);
 
   async function handleAddContact(phone: string) {
     const validationMessage = validateContactPhone(phone);
@@ -329,10 +366,10 @@ export function AppShell({
   return (
     <div className="app-page app-page--workspace">
       <div className="app-workspace-frame relative z-10 mx-auto">
-        <div className="app-shell app-workspace-shell flex h-full overflow-hidden border-white/8">
+        <div className="app-shell app-workspace-shell flex h-full overflow-hidden border-[var(--bf-border)]">
           <div
             className={clsx(
-              "mobile-list-screen min-h-0 w-full flex-col md:flex md:w-[clamp(18rem,30vw,23rem)] md:shrink-0 md:border-r md:border-white/8",
+              "mobile-list-screen min-h-0 w-full flex-col md:flex md:w-[clamp(18rem,30vw,23rem)] md:shrink-0 md:border-r md:border-[var(--bf-border)]",
               isSidebarOpen ? "flex" : "hidden md:flex",
             )}
           >
@@ -362,14 +399,15 @@ export function AppShell({
 
           <div
             className={clsx(
-              "mobile-chat-screen min-h-0 flex-1 flex-col md:flex",
+              "mobile-chat-screen min-h-0 min-w-0 flex-1 flex-col md:flex",
               // Keep the selected chat in state for desktop, but on phones the
               // chat must disappear completely when the user returns to list.
               !isSidebarOpen && selectedChat ? "flex" : "hidden md:flex",
             )}
           >
-            {selectedChat ? (
+            {selectedChat && canShowChat ? (
               <ChatPanel
+                key={`${currentUser.userID}:${selectedChat.id}`}
                 chat={selectedChat}
                 messages={messagesByChatId[selectedChat.id] ?? []}
                 currentUser={currentUser}
@@ -419,15 +457,8 @@ export function AppShell({
                 }}
               />
             ) : (
-              <div className="messenger-chat flex h-full flex-1 items-center justify-center px-6">
-                <div className="max-w-xs text-center">
-                  <h2 className="text-lg font-semibold text-white">
-                    Выберите чат
-                  </h2>
-                  <p className="mt-2 text-sm leading-6 text-slate-400">
-                    Начать новый диалог можно из контактов.
-                  </p>
-                </div>
+              <div className="messenger-chat h-full flex-1">
+                <EmptyState />
               </div>
             )}
           </div>

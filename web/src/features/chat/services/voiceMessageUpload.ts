@@ -17,7 +17,9 @@ export async function uploadVoiceMessage(input: {
   chatId: string;
   recording: Blob;
   clientMessageId: string;
+  signal?: AbortSignal;
 }): Promise<Message> {
+  input.signal?.throwIfAborted();
   if (input.recording.size === 0) {
     throw new Error("Запись получилась пустой. Попробуйте ещё раз.");
   }
@@ -30,10 +32,12 @@ export async function uploadVoiceMessage(input: {
     input.recording.type === mimeType
       ? input.recording
       : input.recording.slice(0, input.recording.size, mimeType);
-  const target = await chatApi.uploadVoice(recording, mimeType);
+  const target = await chatApi.uploadVoice(recording, mimeType, input.signal);
+  input.signal?.throwIfAborted();
   return chatApi.sendAudioMessageREST(
     input.chatId,
     target.mediaID,
     input.clientMessageId,
+    input.signal,
   );
 }

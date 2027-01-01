@@ -182,7 +182,9 @@ public final class DefaultChatRepository: ChatRepository {
     public func sendImageMessage(chatID: UUID, imageData: Data, caption: String?, localID: UUID?) async throws -> Message {
         try await requirePlaintextTransport()
         let local = localID ?? UUID()
-        let localFileURL = try savePendingImage(data: imageData, localID: local)
+        let (localFileURL, createdFile) = try savePendingMedia(
+            data: imageData, directory: pendingImagesDirectory(), localID: local, fileExtension: "jpg"
+        )
         let optimistic = Message(
             id: Message.Identifier(chatID: chatID, messageID: local),
             localID: local,
@@ -203,8 +205,17 @@ public final class DefaultChatRepository: ChatRepository {
                 )
             ]
         )
-        try await store.ensureChatExists(id: chatID, title: "Диалог")
-        try await store.append(message: optimistic, for: chatID)
+        do {
+            try lifetime.requireActive()
+            try await store.ensureChatExists(id: chatID, title: "Диалог")
+            try await store.append(message: optimistic, for: chatID)
+        } catch {
+            // No durable queue record references this file after failed enqueue.
+            if createdFile {
+                try? fileManager.removeItem(at: localFileURL)
+            }
+            throw error
+        }
         Task { [weak self] in
             await self?.attemptDelivery(of: optimistic)
         }
@@ -221,7 +232,9 @@ public final class DefaultChatRepository: ChatRepository {
             throw AppError.network(description: "Некорректный размер голосового сообщения")
         }
         let local = localID ?? UUID()
-        let localFileURL = try savePendingAudio(data: audioData, localID: local)
+        let (localFileURL, createdFile) = try savePendingMedia(
+            data: audioData, directory: pendingAudioDirectory(), localID: local, fileExtension: "m4a"
+        )
         let optimistic = Message(
             id: Message.Identifier(chatID: chatID, messageID: local),
             localID: local,
@@ -242,8 +255,17 @@ public final class DefaultChatRepository: ChatRepository {
                 )
             ]
         )
-        try await store.ensureChatExists(id: chatID, title: "Диалог")
-        try await store.append(message: optimistic, for: chatID)
+        do {
+            try lifetime.requireActive()
+            try await store.ensureChatExists(id: chatID, title: "Диалог")
+            try await store.append(message: optimistic, for: chatID)
+        } catch {
+            // No durable queue record references this file after failed enqueue.
+            if createdFile {
+                try? fileManager.removeItem(at: localFileURL)
+            }
+            throw error
+        }
         Task { [weak self] in
             await self?.attemptDelivery(of: optimistic)
         }
@@ -326,8 +348,15 @@ public final class DefaultChatRepository: ChatRepository {
 
     public func markMessage(_ messageID: UUID, in chatID: UUID, with status: MessageStatus) async throws {
         if status == .read {
-            await realtime.markRead(chatID: chatID, messageID: messageID)
+            try await requirePlaintextTransport()
+            // Use the existing acknowledged API rather than marking the cache
+            // read on an unacknowledged fire-and-forget socket send.
+            try await remote.markRead(chatID: chatID, messageID: messageID)
+            try lifetime.requireActive()
+            try await store.markIncomingRead(through: messageID, in: chatID)
+            return
         }
+        try lifetime.requireActive()
         try await store.updateStatus(for: messageID, in: chatID, status: status)
     }
 
@@ -351,6 +380,7 @@ public final class DefaultChatRepository: ChatRepository {
         do {
             try await requirePlaintextTransport()
             let deliveredMessage: Message
+            var deliveredMediaFile: URL?
             switch message.kind {
             case .text:
                 deliveredMessage = try await realtime.sendMessage(
@@ -393,11 +423,15 @@ public final class DefaultChatRepository: ChatRepository {
                     mediaID: upload.mediaID,
                     clientMessageID: message.localID
                 )
-                try? fileManager.removeItem(at: localFileURL)
+                deliveredMediaFile = localFileURL
             }
 
             try lifetime.requireActive()
             try await store.replaceMessage(localID: message.localID, in: message.id.chatID, with: deliveredMessage)
+            // Keep media available if the acknowledged message cannot be persisted.
+            if let deliveredMediaFile {
+                try? fileManager.removeItem(at: deliveredMediaFile)
+            }
             analytics.track(event: AppAnalyticsEvent(kind: .messageSent, metadata: [
                 "chatID": message.id.chatID.uuidString,
                 "kind": message.kind.rawValue
@@ -512,25 +546,26 @@ public final class DefaultChatRepository: ChatRepository {
         }
     }
 
-    private func savePendingImage(data: Data, localID: UUID) throws -> URL {
-        let directory = pendingImagesDirectory()
+    private func savePendingMedia(
+        data: Data, directory: URL, localID: UUID, fileExtension: String
+    ) throws -> (URL, Bool) {
         try preparePendingDirectory(directory)
-        let url = directory.appendingPathComponent("\(localID.uuidString).jpg")
+        let url = directory.appendingPathComponent(localID.uuidString + "." + fileExtension)
+        if fileManager.fileExists(atPath: url.path) {
+            // Idempotent local ID reuse must not erase media from an earlier,
+            // already persisted pending message when a second enqueue fails.
+            guard try Data(contentsOf: url) == data else {
+                throw AppError.storage(description: "В очереди уже есть другое вложение")
+            }
+            return (url, false)
+        }
         try data.write(to: url, options: [.atomic, .completeFileProtection])
-        return url
+        return (url, true)
     }
 
     private func pendingImagesDirectory() -> URL {
         pendingMediaDirectory.appendingPathComponent("pending-images", isDirectory: true)
             .appendingPathComponent(attachmentNamespace.uuidString, isDirectory: true)
-    }
-
-    private func savePendingAudio(data: Data, localID: UUID) throws -> URL {
-        let directory = pendingAudioDirectory()
-        try preparePendingDirectory(directory)
-        let url = directory.appendingPathComponent("\(localID.uuidString).m4a")
-        try data.write(to: url, options: [.atomic, .completeFileProtection])
-        return url
     }
 
     private func pendingAudioDirectory() -> URL {

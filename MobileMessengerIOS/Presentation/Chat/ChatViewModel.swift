@@ -5,12 +5,21 @@ import UIKit
 public final class ChatViewModel: ObservableObject {
     public enum Banner: Identifiable {
         case error(String)
+        case historyError
+        case olderHistoryError
+        case deliveryError
         case offline
 
         public var id: String {
             switch self {
             case .error(let message):
                 return "error_\(message)"
+            case .historyError:
+                return "history_error"
+            case .olderHistoryError:
+                return "older_history_error"
+            case .deliveryError:
+                return "delivery_error"
             case .offline:
                 return "offline"
             }
@@ -22,6 +31,11 @@ public final class ChatViewModel: ObservableObject {
     @Published public var inputText: String = ""
     @Published public var isTyping = false
     @Published public private(set) var isSendingMedia = false
+    @Published public private(set) var isSubmittingDraft = false
+    @Published public private(set) var isRetryingDelivery = false
+    @Published public private(set) var audioDraft: Data?
+    @Published public private(set) var isSavingEdit = false
+    @Published public private(set) var editError: String?
     @Published public private(set) var isNetworkReachable = true
     @Published public var banner: Banner?
     @Published public var isLoadingHistory = true
@@ -45,6 +59,9 @@ public final class ChatViewModel: ObservableObject {
 
     private var observeTask: Task<Void, Never>?
     private var olderHistoryTask: Task<Void, Never>?
+    private var historyRetryTask: Task<Void, Never>?
+    private var historyRequestID: UUID?
+    private var olderHistoryRequestID: UUID?
     private var typingTask: Task<Void, Never>?
     private var reachabilityTask: Task<Void, Never>?
     private var messageIndexByID: [UUID: Int] = [:]
@@ -86,6 +103,7 @@ public final class ChatViewModel: ObservableObject {
     deinit {
         observeTask?.cancel()
         olderHistoryTask?.cancel()
+        historyRetryTask?.cancel()
         typingTask?.cancel()
         reachabilityTask?.cancel()
     }
@@ -110,42 +128,72 @@ public final class ChatViewModel: ObservableObject {
         observeTask = nil
         olderHistoryTask?.cancel()
         olderHistoryTask = nil
+        olderHistoryRequestID = nil
+        historyRetryTask?.cancel()
+        historyRetryTask = nil
+        historyRequestID = nil
         isLoadingOlderHistory = false
-        typingTask?.cancel()
+        isLoadingHistory = false
+        stopTyping()
         reachabilityTask?.cancel()
         reachabilityTask = nil
-        Task { await setTypingUseCase(chatID: chatID, isTyping: false) }
     }
 
+    /// A draft is not consumed until the repository has durably inserted it in the outbox.
+    /// Restrict overlapping submissions until this (usually local) operation completes.
     public func sendMessage() {
-        let trimmed = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !isSubmittingDraft, !isSendingMedia, audioDraft == nil else { return }
+        let draft = inputText
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
         guard trimmed.utf16.count <= 4_000 else {
             banner = .error("Максимальная длина сообщения — 4000 символов")
             return
         }
-        inputText = ""
-        scheduleTypingUpdate(isTyping: false)
+        if case .error = banner { banner = nil }
+        isSubmittingDraft = true
 
         Task {
+            defer { isSubmittingDraft = false }
             do {
                 let message = try await sendMessageUseCase(chatID: chatID, text: trimmed, localID: UUID())
-                upsert(message: message)
+                consumeDraft(ifUnchanged: draft)
+                acceptQueuedMessage(message)
                 updateBannerState()
             } catch {
-                banner = .error("Не удалось отправить сообщение. Попробуйте снова.")
+                banner = .error("Не удалось поставить сообщение в очередь. Текст остался в поле ввода.")
                 analytics.track(error: error, context: "send_message")
             }
         }
     }
 
     public func retryFailedMessages() {
-        banner = isNetworkReachable ? nil : .offline
-        Task { await retryPending(chatID: chatID) }
+        guard !isRetryingDelivery, !failedOutgoingMessageIDs.isEmpty else { return }
+        isRetryingDelivery = true
+        Task {
+            defer {
+                isRetryingDelivery = false
+                updateBannerState()
+            }
+            await retryPending(chatID: chatID)
+        }
+    }
+
+    public func retryHistory() {
+        guard historyRequestID == nil, historyRetryTask == nil else { return }
+        historyRetryTask = Task { [weak self] in
+            await self?.loadInitialHistory()
+        }
+    }
+
+    public func dismissBanner() {
+        banner = nil
+        updateBannerState()
     }
 
     public func loadOlderMessages() {
         guard !isLoadingHistory,
+              historyRequestID == nil,
               !isLoadingOlderHistory,
               hasMoreHistory,
               let oldestMessageID = messages.first?.id.messageID else {
@@ -153,8 +201,10 @@ public final class ChatViewModel: ObservableObject {
         }
 
         isLoadingOlderHistory = true
+        let requestID = UUID()
+        olderHistoryRequestID = requestID
         olderHistoryTask = Task { [weak self] in
-            await self?.loadOlderMessages(before: oldestMessageID)
+            await self?.loadOlderMessages(before: oldestMessageID, requestID: requestID)
         }
     }
 
@@ -165,36 +215,44 @@ public final class ChatViewModel: ObservableObject {
         scheduleTypingUpdate(isTyping: shouldReportTyping)
     }
 
-    public func sendImage(_ image: UIImage) {
+    /// Return success only once the selected photo and its caption are durably queued.
+    /// The view keeps its attachment preview when this fails.
+    @discardableResult
+    public func sendImage(_ image: UIImage) async -> Bool {
+        guard !isSendingMedia, !isSubmittingDraft, audioDraft == nil else { return false }
+        let draft = inputText
+        let caption = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard caption.utf16.count <= 4_000 else {
+            banner = .error("Максимальная длина подписи — 4000 символов")
+            return false
+        }
         guard let prepared = image.preparedForUpload() else {
             banner = .error("Не удалось обработать изображение")
-            return
+            return false
         }
-
-        let caption = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        inputText = ""
-        scheduleTypingUpdate(isTyping: false)
+        if case .error = banner { banner = nil }
         isSendingMedia = true
-
-        Task {
-            defer { isSendingMedia = false }
-            do {
-                let message = try await sendImageMessageUseCase(
-                    chatID: chatID,
-                    imageData: prepared.data,
-                    caption: caption.isEmpty ? nil : caption,
-                    localID: UUID()
-                )
-                upsert(message: message)
-                updateBannerState()
-            } catch {
-                banner = .error(AppError.presentableMessage(for: error))
-                analytics.track(error: error, context: "send_image")
-            }
+        defer { isSendingMedia = false }
+        do {
+            let message = try await sendImageMessageUseCase(
+                chatID: chatID,
+                imageData: prepared.data,
+                caption: caption.isEmpty ? nil : caption,
+                localID: UUID()
+            )
+            consumeDraft(ifUnchanged: draft)
+            acceptQueuedMessage(message)
+            updateBannerState()
+            return true
+        } catch {
+            banner = .error("Фото не поставлено в очередь. Повторите отправку.")
+            analytics.track(error: error, context: "send_image")
+            return false
         }
     }
 
     public func sendAudio(_ data: Data) {
+        guard !isSendingMedia, !isSubmittingDraft, audioDraft == nil else { return }
         guard !data.isEmpty else {
             banner = .error("Запись голосового сообщения пуста")
             return
@@ -203,11 +261,23 @@ public final class ChatViewModel: ObservableObject {
             banner = .error("Голосовое сообщение превышает 20 МБ")
             return
         }
+        audioDraft = data
+        retryAudioDraft()
+    }
+
+    public func discardAudioDraft() {
+        guard !isSendingMedia else { return }
+        audioDraft = nil
+    }
+
+    public func retryAudioDraft() {
+        guard !isSendingMedia, !isSubmittingDraft, let data = audioDraft else { return }
         guard let sendAudioMessageUseCase else {
             banner = .error("Отправка голосовых сообщений недоступна")
             return
         }
 
+        if case .error = banner { banner = nil }
         isSendingMedia = true
         Task {
             defer { isSendingMedia = false }
@@ -217,17 +287,40 @@ public final class ChatViewModel: ObservableObject {
                     audioData: data,
                     localID: UUID()
                 )
-                upsert(message: message)
+                audioDraft = nil
+                acceptQueuedMessage(message)
                 updateBannerState()
             } catch {
-                banner = .error(AppError.presentableMessage(for: error))
+                banner = .error("Голосовое сообщение не поставлено в очередь. Запись осталась в этом чате. Повторите отправку, не закрывая экран.")
                 analytics.track(error: error, context: "send_audio")
             }
         }
     }
 
+    private func consumeDraft(ifUnchanged draft: String) {
+        guard inputText == draft else { return }
+        inputText = ""
+        stopTyping()
+    }
+
+    private func acceptQueuedMessage(_ message: Message) {
+        // A fast socket acknowledgement or failure can reach the observable store
+        // before the original enqueue call resumes. Never replace it with .sending.
+        if let index = existingIndex(for: message),
+           message.status == .sending,
+           messages[index].status != .sending {
+            return
+        }
+        upsert(message: message)
+    }
+
     public func markAsRead(messageID: UUID) {
-        guard lastMarkedReadMessageID != messageID else { return }
+        // Read receipts are only for incoming messages. Marking an optimistic
+        // outgoing row as read removes it from the persisted pending queue.
+        guard lastMarkedReadMessageID != messageID,
+              let index = messageIndexByID[messageID],
+              !messages[index].isOutgoing,
+              reachability.isReachable else { return }
         lastMarkedReadMessageID = messageID
         Task {
             do {
@@ -241,24 +334,35 @@ public final class ChatViewModel: ObservableObject {
     }
 
     public func beginEditing(_ message: Message) {
-        guard message.isOutgoing, message.kind == .text, message.deletedAt == nil else { return }
+        guard message.isOutgoing, message.kind == .text, message.deletedAt == nil,
+              message.status != .sending, message.status != .failed else { return }
+        editError = nil
         activeEditMessage = message
     }
 
     public func cancelEditing() {
+        guard !isSavingEdit else { return }
+        editError = nil
         activeEditMessage = nil
     }
 
     public func saveEdit(text: String) {
-        guard let activeEditMessage else { return }
+        guard !isSavingEdit, let activeEditMessage else { return }
 
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            banner = .error("Сообщение не может быть пустым.")
+            editError = "Сообщение не может быть пустым."
             return
         }
 
+        guard trimmed.utf16.count <= 4_000 else {
+            editError = "Максимальная длина сообщения — 4000 символов"
+            return
+        }
+        editError = nil
+        isSavingEdit = true
         Task {
+            defer { isSavingEdit = false }
             do {
                 let updated = try await editMessageUseCase(
                     chatID: chatID,
@@ -267,11 +371,13 @@ public final class ChatViewModel: ObservableObject {
                 )
                 await MainActor.run {
                     upsert(message: updated)
-                    self.activeEditMessage = nil
+                    if self.activeEditMessage?.id == activeEditMessage.id {
+                        self.activeEditMessage = nil
+                    }
                 }
             } catch {
                 await MainActor.run {
-                    banner = .error("Не удалось изменить сообщение.")
+                    editError = "Не удалось изменить сообщение. Попробуйте снова."
                 }
                 analytics.track(error: error, context: "edit_message")
             }
@@ -279,7 +385,8 @@ public final class ChatViewModel: ObservableObject {
     }
 
     public func deleteMessage(_ message: Message) {
-        guard message.isOutgoing, message.deletedAt == nil else { return }
+        guard message.isOutgoing, message.deletedAt == nil,
+              message.status != .sending, message.status != .failed else { return }
 
         Task {
             do {
@@ -300,9 +407,21 @@ public final class ChatViewModel: ObservableObject {
     }
 
     private func loadInitialHistory() async {
+        guard historyRequestID == nil, !Task.isCancelled else { return }
+        let requestID = UUID()
+        historyRequestID = requestID
+        defer {
+            if historyRequestID == requestID {
+                historyRequestID = nil
+                historyRetryTask = nil
+                isLoadingHistory = false
+            }
+        }
+
         let pageSize = 100
-        isLoadingHistory = true
+        isLoadingHistory = messages.isEmpty
         let cachedHistory = await loadHistory.cached(chatID: chatID, limit: pageSize, before: nil)
+        guard !Task.isCancelled, historyRequestID == requestID else { return }
         if !cachedHistory.isEmpty {
             merge(messages: cachedHistory)
             hasMoreHistory = cachedHistory.count >= pageSize
@@ -311,21 +430,25 @@ public final class ChatViewModel: ObservableObject {
 
         do {
             let history = try await loadHistory(chatID: chatID, limit: pageSize, before: nil)
+            guard !Task.isCancelled, historyRequestID == requestID else { return }
             merge(messages: history)
             hasMoreHistory = history.count >= pageSize
+            if case .historyError = banner { banner = nil }
             updateBannerState()
-            isLoadingHistory = false
         } catch {
-            isLoadingHistory = false
-            banner = .error("Не удалось загрузить чат")
+            guard !Task.isCancelled, historyRequestID == requestID else { return }
+            banner = .historyError
             analytics.track(error: error, context: "load_history")
         }
     }
 
-    private func loadOlderMessages(before messageID: UUID) async {
+    private func loadOlderMessages(before messageID: UUID, requestID: UUID) async {
         defer {
-            isLoadingOlderHistory = false
-            olderHistoryTask = nil
+            if olderHistoryRequestID == requestID {
+                isLoadingOlderHistory = false
+                olderHistoryTask = nil
+                olderHistoryRequestID = nil
+            }
         }
 
         let pageSize = 100
@@ -335,10 +458,14 @@ public final class ChatViewModel: ObservableObject {
                 limit: pageSize,
                 before: messageID
             )
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, olderHistoryRequestID == requestID else { return }
             merge(messages: olderMessages)
             hasMoreHistory = olderMessages.count >= pageSize
+            if case .olderHistoryError = banner { banner = nil }
+            updateBannerState()
         } catch {
+            guard !Task.isCancelled, olderHistoryRequestID == requestID else { return }
+            banner = .olderHistoryError
             analytics.track(error: error, context: "load_older_messages")
         }
     }
@@ -346,18 +473,30 @@ public final class ChatViewModel: ObservableObject {
     private func bindMessages() async {
         let stream = await observeMessages(chatID: chatID)
         for await message in stream {
+            guard !Task.isCancelled else { return }
             guard message.id.chatID == chatID else { continue }
             upsert(message: message)
             updateBannerState()
         }
     }
 
+    private func stopTyping() {
+        isTyping = false
+        scheduleTypingUpdate(isTyping: false)
+    }
+
     private func scheduleTypingUpdate(isTyping: Bool) {
-        typingTask?.cancel()
+        let previous = typingTask
+        previous?.cancel()
         typingTask = Task { [chatID, setTypingUseCase] in
             if isTyping {
-                try? await Task.sleep(nanoseconds: 250_000_000)
+                // A cancelled debounce must not emit a late "started" event.
+                do { try await Task.sleep(nanoseconds: 250_000_000) }
+                catch { return }
             }
+            // Serialize starts/stops, including when a previous network send is in flight.
+            await previous?.value
+            if isTyping, Task.isCancelled { return }
             await setTypingUseCase(chatID: chatID, isTyping: isTyping)
         }
     }
@@ -471,23 +610,23 @@ public final class ChatViewModel: ObservableObject {
     }
 
     private func updateBannerState() {
+        // Do not discard unrelated validation/history errors on every socket or
+        // connectivity event. Only automatically managed banners are replaced.
+        switch banner {
+        case .error, .historyError, .olderHistoryError:
+            return
+        case .deliveryError, .offline, nil:
+            break
+        }
         if !failedOutgoingMessageIDs.isEmpty {
-            banner = .error("Не удалось отправить сообщение. Попробуйте снова.")
-            return
-        }
-        if !isNetworkReachable {
+            banner = .deliveryError
+        } else if !isNetworkReachable {
             banner = .offline
-            return
-        }
-        if case .offline = banner {
-            banner = nil
-            return
-        }
-        if case .error = banner,
-           failedOutgoingMessageIDs.isEmpty {
+        } else {
             banner = nil
         }
     }
+
 }
 
 private struct PreparedUpload {
@@ -496,11 +635,14 @@ private struct PreparedUpload {
 
 private extension UIImage {
     func preparedForUpload() -> PreparedUpload? {
+        guard size.width.isFinite, size.height.isFinite, size.width > 0, size.height > 0 else { return nil }
         let target = CGSize(width: 1600, height: 1600)
         let scale = min(target.width / size.width, target.height / size.height, 1)
         let newSize = CGSize(width: size.width * scale, height: size.height * scale)
 
-        let renderer = UIGraphicsImageRenderer(size: newSize)
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let renderer = UIGraphicsImageRenderer(size: newSize, format: format)
         let image = renderer.image { _ in
             draw(in: CGRect(origin: .zero, size: newSize))
         }

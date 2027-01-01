@@ -9,18 +9,19 @@ struct ProfileSectionCard<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title.uppercased())
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(AppTheme.text)
+                .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
                 content
             }
             .liquidGlassCard(
-                cornerRadius: 26,
-                tint: isHighContrastDarkActive ? .blue : AppTheme.primary,
-                secondaryTint: isHighContrastDarkActive ? .cyan : AppTheme.aqua,
+                cornerRadius: 14,
+                tint: AppTheme.primary,
+                secondaryTint: AppTheme.primary,
                 innerDarkness: isHighContrastDarkActive ? 0.12 : 0.02
             )
         }
@@ -32,29 +33,31 @@ struct ProfileSectionCard<Content: View>: View {
 }
 
 struct ProfileInfoRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let systemImage: String
     let title: String
     let value: String
 
     var detail: String?
-    var tint: Color = .blue
+    var tint: Color = AppTheme.muted
     var monospaced = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(tint.opacity(0.14))
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(AppTheme.raised)
                 .frame(width: 40, height: 40)
                 .overlay {
                     Image(systemName: systemImage)
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(tint)
                 }
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.muted)
 
                 Group {
                     if monospaced {
@@ -65,22 +68,23 @@ struct ProfileInfoRow: View {
                             .font(.body.weight(.semibold))
                     }
                 }
-                .foregroundStyle(.primary)
-                .lineLimit(monospaced ? 3 : 2)
+                .foregroundStyle(AppTheme.text)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : (monospaced ? 3 : 2))
                 .multilineTextAlignment(.leading)
 
                 if let detail {
                     Text(detail)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(AppTheme.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
 
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 16)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -94,13 +98,13 @@ struct ProfileStatusBadge: View {
         var tint: Color {
             switch self {
             case .neutral:
-                return .blue
+                return AppTheme.muted
             case .success:
-                return .green
+                return AppTheme.successInk
             case .warning:
-                return .orange
+                return AppTheme.warningInk
             case .danger:
-                return .red
+                return AppTheme.dangerInk
             }
         }
     }
@@ -113,13 +117,14 @@ struct ProfileStatusBadge: View {
             Circle()
                 .fill(tone.tint)
                 .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
 
             Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(tone.tint)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
         .liquidGlassCapsule(
             tint: tone.tint,
             secondaryTint: .white,

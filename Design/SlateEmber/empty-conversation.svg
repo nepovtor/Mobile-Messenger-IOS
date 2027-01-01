@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 144 104" aria-hidden="true">
+  <style>
+    .rear { fill:#E8ECEF; stroke:#77848E; }
+    .front { fill:#FFFFFF; stroke:#77848E; }
+    .line { stroke:#52616E; }
+    .accent { stroke:#985425; }
+    @media (prefers-color-scheme: dark) {
+      .rear { fill:#26313C; stroke:#687887; }
+      .front { fill:#20272F; stroke:#687887; }
+      .line { stroke:#AAB5C0; }
+      .accent { stroke:#E0A16D; }
+    }
+  </style>
+  <path class="rear" d="M54 18H116Q124 18 124 26V57Q124 65 116 65H106V78L92 65H54Q46 65 46 57V26Q46 18 54 18Z" stroke-width="1.5" stroke-linejoin="round"/>
+  <path class="front" d="M28 36H90Q98 36 98 44V75Q98 83 90 83H49L34 96V83H28Q20 83 20 75V44Q20 36 28 36Z" stroke-width="1.5" stroke-linejoin="round"/>
+  <path class="line" d="M35 53H80" stroke-width="2" stroke-linecap="round" fill="none"/>
+  <path class="accent" d="M35 65H67" stroke-width="2" stroke-linecap="round" fill="none"/>
+</svg>
