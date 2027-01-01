@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { motion } from "framer-motion";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   AlertCircle,
   CheckCircle2,
@@ -32,22 +32,23 @@ export function Toast({
   onClose: () => void;
 }) {
   const Icon = iconsByTone[toast.tone];
+  const reduceMotion = useReducedMotion();
 
   return (
     <motion.div
-      layout
-      initial={{ opacity: 0, y: -16, scale: 0.96 }}
+      layout={!reduceMotion}
+      initial={reduceMotion ? false : { opacity: 0, y: -16 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, y: -12, scale: 0.97 }}
-      transition={{ duration: 0.18, ease: "easeOut" }}
+      exit={reduceMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
+      transition={{ duration: reduceMotion ? 0 : 0.18, ease: "easeOut" }}
       className={clsx(
-        "pointer-events-auto w-full rounded-[24px] border px-4 py-3.5",
+        "pointer-events-auto w-full rounded-xl border px-4 py-3.5",
         toneClasses[toast.tone],
       )}
       role={toast.tone === "danger" ? "alert" : "status"}
     >
       <div className="flex items-start gap-3">
-        <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+        <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
         <div className="min-w-0 flex-1">
           {toast.title ? (
             <div className="text-sm font-semibold text-white">
@@ -66,7 +67,7 @@ export function Toast({
         <button
           type="button"
           aria-label="Закрыть уведомление"
-          className="rounded-full p-1 text-current/80 transition hover:bg-white/6 hover:text-white"
+          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-current/80 transition hover:bg-white/6 hover:text-white"
           onClick={onClose}
         >
           <X className="h-4 w-4" />

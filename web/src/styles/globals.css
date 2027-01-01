@@ -10,7 +10,16 @@
     sans-serif;
   --app-bg: #10131a;
   --app-surface: #181d26;
-  --app-border: #2b3441;
+  --app-border: #435060;
+  --app-control: #111820;
+  --app-action: #d89a64;
+  --app-action-hover: #edb584;
+  --app-action-text: #19140f;
+  --app-focus: #f2bd8f;
+  --app-selected: #233443;
+  --app-selection-edge: #cb9673;
+  --app-bubble-own: #28465d;
+  --app-bubble-incoming: #202a35;
   --app-text: #f2f4f8;
   --app-muted: #a7b3c4;
   --safe-top: env(safe-area-inset-top, 0px);
@@ -33,10 +42,12 @@ body {
   color: var(--app-text);
   background: var(--app-bg);
   overflow-x: hidden;
+  accent-color: var(--app-action);
 }
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
 }
 button {
@@ -47,12 +58,12 @@ button:disabled {
   cursor: not-allowed;
 }
 :focus-visible {
-  outline: 2px solid #93c5fd;
+  outline: 2px solid var(--app-focus);
   outline-offset: 3px;
 }
 ::selection {
-  color: white;
-  background: #245691;
+  color: var(--app-action-text);
+  background: var(--app-focus);
 }
 
 .app-page {
@@ -114,6 +125,13 @@ button:disabled {
   .app-page--workspace {
     overscroll-behavior: none;
   }
+  /* Prevent iOS Safari from zooming the layout when a form field gets focus. */
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
+
   .mobile-list-screen,
   .mobile-chat-screen {
     padding-top: var(--safe-top);
@@ -128,5 +146,27 @@ button:disabled {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --app-muted: #d0d7df;
+    --app-border: #8493a3;
+  }
+
+  :focus-visible {
+    outline-width: 3px;
+  }
+}
+
+@media (forced-colors: active) {
+  :focus-visible {
+    outline-color: Highlight;
+  }
+
+  [aria-current="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
   }
 }

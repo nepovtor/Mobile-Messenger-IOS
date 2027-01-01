@@ -10,9 +10,9 @@ export const Input = forwardRef<
     <input
       ref={ref}
       className={clsx(
-        "w-full rounded-xl border border-white/10 bg-[#10141b] px-4 py-3.5 text-sm text-white placeholder:text-slate-500",
-        "transition-colors caret-blue-200",
-        "focus:border-blue-200/70 focus:outline-none focus:ring-2 focus:ring-blue-300/20",
+        "w-full rounded-xl border border-[var(--app-border)] bg-[var(--app-control)] px-4 py-3.5 text-sm text-white placeholder:text-slate-400",
+        "transition-colors caret-[var(--app-focus)] disabled:cursor-not-allowed disabled:opacity-65 aria-invalid:border-rose-400",
+        "focus:border-[var(--app-focus)] focus:outline-none focus:ring-2 focus:ring-[var(--app-focus)]/35",
         className,
       )}
       {...props}
@@ -28,9 +28,9 @@ export const Textarea = forwardRef<
     <textarea
       ref={ref}
       className={clsx(
-        "w-full resize-none rounded-xl border border-white/10 bg-[#10141b] px-4 py-3.5 text-sm text-white placeholder:text-slate-500",
-        "transition-colors caret-blue-200",
-        "focus:border-blue-200/70 focus:outline-none focus:ring-2 focus:ring-blue-300/20",
+        "w-full resize-none rounded-xl border border-[var(--app-border)] bg-[var(--app-control)] px-4 py-3.5 text-sm text-white placeholder:text-slate-400",
+        "transition-colors caret-[var(--app-focus)] disabled:cursor-not-allowed disabled:opacity-65 aria-invalid:border-rose-400",
+        "focus:border-[var(--app-focus)] focus:outline-none focus:ring-2 focus:ring-[var(--app-focus)]/35",
         className,
       )}
       {...props}

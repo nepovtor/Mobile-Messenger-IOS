@@ -9,7 +9,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import appIcon from "../../../../MobileMessengerIOS/Assets.xcassets/AppIcon.appiconset/icon-180.png";
 import type { ConnectionState } from "@/features/chat/realtime/realtimeTypes";
@@ -65,6 +65,8 @@ export function Sidebar({
   const [phone, setPhone] = useState("");
   const [activeTab, setActiveTab] = useState<"chats" | "contacts">("chats");
   const [isMenuOpen, setMenuOpen] = useState(false);
+  const profilePanelId = useId();
+  const profileTrigger = useRef<HTMLButtonElement>(null);
   const [isEditingProfile, setEditingProfile] = useState(false);
   const [displayName, setDisplayName] = useState(user.displayName);
   const [isSavingProfile, setSavingProfile] = useState(false);
@@ -122,16 +124,29 @@ export function Sidebar({
             <Link
               to="/map"
               aria-label="Открыть карту"
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-slate-400 transition hover:bg-white/6 hover:text-cyan-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70"
+              className="inline-flex h-11 w-11 items-center justify-center rounded-xl text-slate-300 transition-colors hover:bg-white/6 hover:text-[var(--app-focus)]"
             >
               <MapPinned className="h-4.5 w-4.5" />
             </Link>
 
-            <div className="relative">
+            <div
+              className="relative"
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && isMenuOpen) {
+                  event.stopPropagation();
+                  setMenuOpen(false);
+                  setEditingProfile(false);
+                  profileTrigger.current?.focus();
+                }
+              }}
+            >
               <button
                 type="button"
                 aria-label="Профиль"
-                className="relative rounded-xl p-0.5 transition hover:bg-white/6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70"
+                aria-expanded={isMenuOpen}
+                aria-controls={isMenuOpen ? profilePanelId : undefined}
+                ref={profileTrigger}
+                className="relative inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl p-0.5 transition-colors hover:bg-white/6"
                 onClick={() => {
                   setMenuOpen((value) => !value);
                   setEditingProfile(false);
@@ -143,6 +158,7 @@ export function Sidebar({
                   className="h-10 w-10 rounded-xl text-[11px] shadow-none"
                 />
                 <span
+                  aria-hidden="true"
                   className={clsx(
                     "absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full ring-2 ring-slate-950",
                     connectionDotClass,
@@ -151,7 +167,12 @@ export function Sidebar({
               </button>
 
               {isMenuOpen ? (
-                <div className="mobile-sheet-shadow absolute right-0 top-full z-20 mt-2 w-[min(310px,calc(100vw-2rem))] rounded-[20px] border border-white/10 bg-[#181d26] p-3">
+                <div
+                  id={profilePanelId}
+                  role="region"
+                  aria-label="Настройки профиля"
+                  className="mobile-sheet-shadow absolute right-0 top-full z-20 mt-2 max-h-[70dvh] w-[min(310px,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-[var(--app-border)] bg-[var(--app-surface)] p-3"
+                >
                   <div className="flex items-center gap-3 border-b border-white/8 pb-3">
                     <Avatar name={user.displayName} size="md" />
                     <div className="min-w-0">
@@ -246,7 +267,7 @@ export function Sidebar({
                     <div className="space-y-2 pt-3">
                       <button
                         type="button"
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-slate-100 transition hover:bg-white/6"
+                        className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-slate-100 transition hover:bg-white/6"
                         onClick={() => setEditingProfile(true)}
                       >
                         <PencilLine className="h-4 w-4" />
@@ -254,7 +275,7 @@ export function Sidebar({
                       </button>
                       <button
                         type="button"
-                        className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-rose-100 transition hover:bg-rose-500/12"
+                        className="flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-rose-100 transition hover:bg-rose-500/12"
                         onClick={onLogout}
                       >
                         <LogOut className="h-4 w-4" />
@@ -276,7 +297,7 @@ export function Sidebar({
           <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
           <Input
             aria-label="Поиск"
-            className="h-11 rounded-xl border-white/8 bg-slate-950/70 pl-10 text-[16px] sm:text-sm"
+            className="h-11 pl-10 text-[16px] sm:text-sm"
             placeholder="Поиск чатов и контактов"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
@@ -290,7 +311,7 @@ export function Sidebar({
             className={clsx(
               "flex min-h-11 items-center justify-center gap-2 rounded-[14px] px-3 py-2.5 text-sm font-medium transition",
               activeTab === "chats"
-                ? "bg-white/9 text-white"
+                ? "bg-[var(--app-selected)] text-[var(--app-focus)]"
                 : "text-slate-400 hover:bg-white/5 hover:text-slate-100",
             )}
             onClick={() => setActiveTab("chats")}
@@ -304,7 +325,7 @@ export function Sidebar({
             className={clsx(
               "flex min-h-11 items-center justify-center gap-2 rounded-[14px] px-3 py-2.5 text-sm font-medium transition",
               activeTab === "contacts"
-                ? "bg-white/9 text-white"
+                ? "bg-[var(--app-selected)] text-[var(--app-focus)]"
                 : "text-slate-400 hover:bg-white/5 hover:text-slate-100",
             )}
             onClick={() => setActiveTab("contacts")}
@@ -329,10 +350,13 @@ export function Sidebar({
               <div className="flex gap-2">
                 <Input
                   aria-label="Телефон контакта"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="off"
                   placeholder="+375291234567"
                   value={phone}
                   onChange={(event) => setPhone(event.target.value)}
-                  className="h-11 rounded-[14px] border-white/8 bg-slate-950/72 text-[16px] sm:text-sm"
+                  className="h-11 min-w-0 text-[16px] sm:text-sm"
                 />
                 <Button
                   className="h-11 shrink-0 px-4"
@@ -397,8 +421,8 @@ export function Sidebar({
 
                     <button
                       type="button"
-                      aria-label="Удалить контакт"
-                      className="rounded-[14px] p-2 text-slate-500 transition hover:bg-rose-500/12 hover:text-rose-100"
+                      aria-label={`Удалить контакт ${contact.displayName}`}
+                      className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-slate-400 transition-colors hover:bg-rose-500/12 hover:text-rose-100"
                       disabled={removingContactId === contact.id}
                       onClick={() => {
                         void onRemoveContact(contact);

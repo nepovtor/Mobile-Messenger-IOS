@@ -12,7 +12,7 @@ export function Badge({
   return (
     <span
       className={clsx(
-        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[10px] font-medium uppercase tracking-[0.2em]",
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium leading-snug",
         tone === "neutral" && "border-white/10 bg-white/[0.06] text-slate-300",
         tone === "success" &&
           "border-emerald-400/20 bg-emerald-400/12 text-emerald-100",
@@ -23,6 +23,7 @@ export function Badge({
     >
       {pulseDot ? (
         <span
+          aria-hidden="true"
           className={clsx(
             "h-1.5 w-1.5 rounded-full",
             tone === "neutral" && "bg-slate-300",

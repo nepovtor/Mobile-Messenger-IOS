@@ -24,17 +24,16 @@ export function Button({
   return (
     <button
       className={clsx(
-        "inline-flex items-center justify-center gap-2 min-h-10 rounded-xl font-semibold transition-colors",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-200/70 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950",
+        "inline-flex items-center justify-center gap-2 min-h-11 rounded-xl font-semibold transition-colors",
         "disabled:cursor-not-allowed disabled:opacity-60",
         block && "w-full",
         size === "sm" && "px-3.5 py-2 text-xs",
         size === "md" && "px-4.5 py-3 text-sm",
         size === "lg" && "px-5 py-3.5 text-sm",
         variant === "primary" &&
-          "border border-transparent bg-blue-600 text-white hover:bg-blue-500",
+          "border border-transparent bg-[var(--app-action)] text-[var(--app-action-text)] hover:bg-[var(--app-action-hover)]",
         variant === "secondary" &&
-          "border border-white/12 bg-white/[0.06] text-white hover:border-white/18 hover:bg-white/[0.1]",
+          "border border-[var(--app-border)] bg-white/[0.06] text-white hover:border-white/18 hover:bg-white/[0.1]",
         variant === "ghost" &&
           "text-slate-300 hover:bg-white/[0.06] hover:text-white",
         variant === "danger" &&
@@ -42,6 +41,7 @@ export function Button({
         className,
       )}
       disabled={disabled || isLoading}
+      aria-busy={isLoading || undefined}
       {...props}
     >
       {isLoading ? <Spinner className="h-4 w-4" /> : null}

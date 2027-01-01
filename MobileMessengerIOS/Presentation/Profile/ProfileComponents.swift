@@ -32,6 +32,7 @@ struct ProfileSectionCard<Content: View>: View {
 }
 
 struct ProfileInfoRow: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let systemImage: String
     let title: String
     let value: String
@@ -50,6 +51,7 @@ struct ProfileInfoRow: View {
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(tint)
                 }
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
@@ -66,7 +68,7 @@ struct ProfileInfoRow: View {
                     }
                 }
                 .foregroundStyle(.primary)
-                .lineLimit(monospaced ? 3 : 2)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : (monospaced ? 3 : 2))
                 .multilineTextAlignment(.leading)
 
                 if let detail {
@@ -81,6 +83,7 @@ struct ProfileInfoRow: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -94,13 +97,13 @@ struct ProfileStatusBadge: View {
         var tint: Color {
             switch self {
             case .neutral:
-                return .blue
+                return AppTheme.infoInk
             case .success:
-                return .green
+                return AppTheme.successInk
             case .warning:
-                return .orange
+                return AppTheme.warningInk
             case .danger:
-                return .red
+                return AppTheme.dangerInk
             }
         }
     }
@@ -113,6 +116,7 @@ struct ProfileStatusBadge: View {
             Circle()
                 .fill(tone.tint)
                 .frame(width: 8, height: 8)
+                .accessibilityHidden(true)
 
             Text(title)
                 .font(.caption.weight(.semibold))

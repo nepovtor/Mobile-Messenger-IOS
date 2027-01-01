@@ -38,15 +38,15 @@ export function InlineAlert({
 
   return (
     <div
-      role="status"
+      role={tone === "danger" ? "alert" : "status"}
       className={clsx(
-        "flex gap-3 rounded-[26px] border px-4 py-3.5",
+        "flex flex-wrap items-start gap-3 rounded-xl border px-4 py-3.5",
         toneClasses[tone],
         className,
       )}
     >
-      <Icon className="mt-0.5 h-4 w-4 shrink-0" />
-      <div className="min-w-0 flex-1">
+      <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+      <div className="min-w-[min(12rem,100%)] flex-1 wrap-break-word">
         {title ? (
           <div className="text-sm font-semibold text-white">{title}</div>
         ) : null}
@@ -56,7 +56,7 @@ export function InlineAlert({
           {children}
         </div>
       </div>
-      {action ? <div className="shrink-0">{action}</div> : null}
+      {action ? <div className="min-w-0">{action}</div> : null}
     </div>
   );
 }

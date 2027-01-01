@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ContactRow: View, Equatable {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let contact: Contact
     let isOpening: Bool
 
@@ -11,34 +12,38 @@ struct ContactRow: View, Equatable {
     var body: some View {
         HStack(spacing: 14) {
             avatar
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 5) {
                 Text(contact.displayName)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
 
                 Text(contact.phone)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
             }
 
             Spacer()
 
             if isOpening {
                 ProgressView()
+                    .accessibilityHidden(true)
             } else {
                 Image(systemName: "message")
                     .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(AppTheme.primary)
+                    .foregroundStyle(AppTheme.infoInk)
                     .frame(width: 38, height: 38)
-                    .background(AppTheme.primary.opacity(0.11), in: Circle())
+                    .background(AppTheme.infoInk.opacity(0.11), in: Circle())
+                    .accessibilityHidden(true)
             }
         }
         .padding(.vertical, 11)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+        .accessibilityValue(isOpening ? Text("Открывается") : Text(""))
     }
 
     private var avatar: some View {
@@ -76,6 +81,7 @@ struct ContactRowSkeleton: View {
             RoundedRectangle(cornerRadius: 22, style: .continuous)
                 .fill(Color(uiColor: .secondarySystemGroupedBackground))
         )
+        .accessibilityHidden(true)
     }
 }
 
@@ -87,12 +93,15 @@ struct BannerMessageView: View {
     var body: some View {
         HStack(spacing: 10) {
             Image(systemName: systemImage)
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
             Text(message)
                 .font(.footnote.weight(.medium))
             Spacer()
         }
         .padding()
-        .foregroundStyle(tint)
+        .foregroundStyle(.primary)
+        .accessibilityElement(children: .combine)
         .liquidGlassCard(
             cornerRadius: 16,
             tint: tint,

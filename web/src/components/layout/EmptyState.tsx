@@ -1,22 +1,26 @@
-import { MessageSquareText, Sparkles } from "lucide-react";
+import { MessageSquareText } from "lucide-react";
 
 export function EmptyState() {
   return (
-    <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-      <div className="flex h-[78px] w-[78px] items-center justify-center rounded-[30px] border border-white/12 bg-white/[0.06] p-5">
-        <MessageSquareText className="h-9 w-9 text-cyan-100" />
+    <section
+      aria-labelledby="empty-dialog-title"
+      className="flex h-full min-h-0 flex-col items-center justify-center px-6 py-8 text-center"
+    >
+      <div
+        aria-hidden="true"
+        className="flex h-16 w-16 items-center justify-center rounded-2xl border border-[var(--app-border)] bg-[var(--app-selected)]"
+      >
+        <MessageSquareText className="h-7 w-7 text-[var(--app-action)]" />
       </div>
-      <div className="mt-6 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.05] px-3 py-1 text-xs uppercase tracking-[0.22em] text-slate-300">
-        <Sparkles className="h-3.5 w-3.5" />
-        Workspace ready
-      </div>
-      <h2 className="mt-5 text-2xl font-semibold text-white">
+      <h2
+        id="empty-dialog-title"
+        className="mt-5 text-xl font-semibold text-[var(--app-text)]"
+      >
         Выберите диалог
       </h2>
-      <p className="mt-3 max-w-md text-sm leading-6 text-slate-400">
-        Слева уже доступны диалоги и контакты. Откройте нужный тред, чтобы
-        продолжить переписку, увидеть live-обновления и перейти к карте.
+      <p className="mt-2 max-w-[17rem] text-sm leading-relaxed text-[var(--app-muted)]">
+        Откройте чат или найдите контакт, чтобы начать переписку.
       </p>
-    </div>
+    </section>
   );
 }

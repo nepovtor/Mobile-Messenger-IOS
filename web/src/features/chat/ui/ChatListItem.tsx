@@ -21,11 +21,11 @@ export function ChatListItem({
   return (
     <button
       type="button"
+      aria-current={isActive || undefined}
       className={clsx(
-        "w-full rounded-[18px] px-3 py-3 text-left transition duration-200 active:scale-[0.99]",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300/70",
+        "w-full rounded-xl border-l-2 border-transparent px-3 py-3 text-left transition-colors",
         isActive
-          ? "bg-[#243549] ring-1 ring-blue-400/20"
+          ? "!border-[var(--app-selection-edge)] bg-[var(--app-selected)]"
           : "hover:bg-white/[0.05] active:bg-white/[0.06]",
       )}
       onClick={onClick}
@@ -53,7 +53,7 @@ export function ChatListItem({
                 {preview}
               </p>
               {!isDirectChat && chat.typingParticipants.length === 0 ? (
-                <p className="mt-1 text-[11px] text-slate-500">
+                <p className="mt-1 text-xs text-slate-400">
                   {chat.participantCount} участников
                 </p>
               ) : null}
@@ -61,15 +61,21 @@ export function ChatListItem({
             <div className="flex shrink-0 flex-col items-end gap-2">
               <span
                 className={clsx(
-                  "text-[11px]",
-                  chat.unreadCount > 0 ? "text-cyan-100" : "text-slate-500",
+                  "text-xs tabular-nums",
+                  chat.unreadCount > 0
+                    ? "text-[var(--app-focus)]"
+                    : "text-slate-400",
                 )}
               >
                 {formatChatTimestamp(chat.lastActivity)}
               </span>
               {chat.unreadCount > 0 ? (
-                <span className="min-w-5 rounded-full bg-blue-600 px-1.5 py-0.5 text-center text-[11px] font-semibold text-white">
-                  {chat.unreadCount}
+                <span
+                  role="img"
+                  aria-label={`Непрочитанных: ${chat.unreadCount}`}
+                  className="min-w-6 rounded-full bg-[var(--app-action)] px-1.5 py-0.5 text-center text-xs font-semibold tabular-nums text-[var(--app-action-text)]"
+                >
+                  {chat.unreadCount > 99 ? "99+" : chat.unreadCount}
                 </span>
               ) : null}
             </div>
