@@ -79,7 +79,8 @@ photo library, microphone, and when-in-use location purpose strings. It has no
 
 ## Validation
 
-- [ ] Run the iOS unit tests on an installed iOS 17+ simulator and build Release.
+- [ ] Run the iOS unit tests on an installed simulator and build Release.
+- [ ] Verify all required jobs on the exact release-candidate commit, including the separate real Swift–JavaScript Matrix interoperability workflow, backend/web tests and builds, production dependency audits, and PostgreSQL integration checks. Record the commit and workflow links using the [QA verification guide](docs/QA_VERIFICATION.md). Skipped checks and previous commits are not release evidence.
 - [ ] Test the release candidate on a physical device: Telegram login,
   session refresh and logout, direct/group chats, message editing/deletion,
   image and voice messages, reconnect/retry, contacts, profile editing, location

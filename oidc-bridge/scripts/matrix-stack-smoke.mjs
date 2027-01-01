@@ -139,10 +139,12 @@ try {
     `127.0.0.1:${adminPort}:${adminPort}`,
     postgresImage,
   ]);
-  await waitFor(async () => {
-    await command("docker", ["exec", anchor, "pg_isready", "-U", "postgres"]);
-    return true;
-  }, "PostgreSQL");
+  await command("bash", [
+    join(root, "Scripts/wait-for-test-postgres.sh"),
+    anchor,
+    "postgres",
+    "120",
+  ]);
   const sql = [];
   const passwords = {};
   for (const name of ["messenger", "synapse", "mas", "oidc"]) {
@@ -163,6 +165,7 @@ try {
     env: {
       ...process.env,
       DATABASE_URL: backendDatabase,
+      DOTENV_CONFIG_PATH: "/dev/null",
       DB_SYNCHRONIZE: "false",
     },
   });

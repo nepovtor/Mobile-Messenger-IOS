@@ -28,5 +28,5 @@ PGDATABASE=postgres psql --no-psqlrc --set=ON_ERROR_STOP=1 \
 export E2EE_TEST_DATABASE_URL="postgresql://${TEST_USER}@${TEST_HOST}:${TEST_PORT}/${TEST_DATABASE}?sslmode=disable"
 cd "${ROOT}/server"
 npm run build
-DATABASE_URL="${E2EE_TEST_DATABASE_URL}" DB_SYNCHRONIZE=false npm run migration:run:dist >/dev/null
+DATABASE_URL="${E2EE_TEST_DATABASE_URL}" DOTENV_CONFIG_PATH=/dev/null DB_SYNCHRONIZE=false npm run migration:run:dist >/dev/null
 node --require ts-node/register --test test/postgres-plaintext-boundary.integration.ts

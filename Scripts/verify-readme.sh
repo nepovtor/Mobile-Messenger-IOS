@@ -3,6 +3,11 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+cd "$ROOT_DIR"
+make verify-harness
+make contract-check
+Scripts/verify-production-security.sh
+
 cd "$ROOT_DIR/server"
 npm run lint
 npm run build
@@ -16,9 +21,4 @@ xcodebuild \
   CODE_SIGNING_ALLOWED=NO \
   build
 
-xcodebuild \
-  -project MobileMessengerIOS.xcodeproj \
-  -scheme MobileMessengerIOS \
-  -destination 'platform=iOS Simulator,OS=latest,name=iPhone 17' \
-  CODE_SIGNING_ALLOWED=NO \
-  test
+make test-ios SIMULATOR_ID="${SIMULATOR_ID:-}"

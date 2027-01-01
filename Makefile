@@ -9,8 +9,9 @@ PUBLIC_DEBUG_XCCONFIG := $(IOS_CONFIG_DIR)/Debug.public.xcconfig
 DEVICE_NAME := iPhone S
 DEVICE_ID := 00008101-000210163441001E
 BUNDLE_ID := com.mobilemessenger.app
-SIMULATOR_NAME ?= iPhone 17 Pro
-SIMULATOR_OS ?= 26.1
+SIMULATOR_ID ?=
+SIMULATOR_NAME ?=
+SIMULATOR_OS ?= latest
 IOS_TEST_DESTINATION := platform=iOS Simulator,name=$(SIMULATOR_NAME),OS=$(SIMULATOR_OS)
 
 PORT ?= 8080
@@ -23,7 +24,7 @@ TUNNEL_PID_FILE := $(PROJECT_DIR)/.cloudflared.pid
 TUNNEL_LOG := $(PROJECT_DIR)/.cloudflared.log
 TUNNEL_URL_FILE := $(PROJECT_DIR)/.tunnel_url
 
-.PHONY: help infra infra-stop server server-stop tunnel tunnel-stop tunnel-url configure-ios build-ios test-ios install-ios launch-ios reinstall-ios up all down status clean
+.PHONY: help infra infra-stop server server-stop tunnel tunnel-stop tunnel-url configure-ios build-ios test-ios install-ios launch-ios reinstall-ios up all down status clean contract-check verify-harness
 
 help:
 	@echo "make infra          - start PostgreSQL and MinIO via Docker Compose"
@@ -33,7 +34,8 @@ help:
 	@echo "make tunnel-url     - print current tunnel URL"
 	@echo "make configure-ios  - generate Debug.public.xcconfig from tunnel URL"
 	@echo "make build-ios      - build app for $(DEVICE_NAME)"
-	@echo "make test-ios       - run iOS tests on $(SIMULATOR_NAME) ($(SIMULATOR_OS))"
+	@echo "make test-ios       - run iOS tests on an installed iPhone simulator (SIMULATOR_ID can override)"
+	@echo "make verify-harness - run CI helper tests (no simulator or Docker needed)"
 	@echo "make install-ios    - install app on $(DEVICE_NAME)"
 	@echo "make launch-ios     - launch app on $(DEVICE_NAME)"
 	@echo "make reinstall-ios  - uninstall, install, launch app"
@@ -119,7 +121,7 @@ tunnel-url:
 configure-ios:
 	@if [ ! -f "$(TUNNEL_URL_FILE)" ]; then echo "Tunnel URL not found. Run: make tunnel"; exit 1; fi
 	@export NEW_URL="$$(cat "$(TUNNEL_URL_FILE)")"; \
-	python3 scripts/configure_ios.py "$(PUBLIC_DEBUG_XCCONFIG)"
+	python3 Scripts/configure_ios.py "$(PUBLIC_DEBUG_XCCONFIG)"
 
 build-ios:
 	@rm -rf "$(BUILD_DIR)"
@@ -133,12 +135,22 @@ build-ios:
 		build
 
 test-ios:
-	@xcodebuild \
+	@set -e; \
+	if [ -n "$(SIMULATOR_ID)" ]; then destination="id=$(SIMULATOR_ID)"; \
+	elif [ -n "$(SIMULATOR_NAME)" ]; then destination='$(IOS_TEST_DESTINATION)'; \
+	else destination="id=$$(python3 Scripts/select-ios-simulator.py)"; fi; \
+	xcodebuild \
 		-project MobileMessengerIOS.xcodeproj \
 		-scheme MobileMessengerIOS \
-		-destination '$(IOS_TEST_DESTINATION)' \
-		CODE_SIGNING_ALLOWED=NO \
+		-destination "$$destination" \
+		-derivedDataPath "$(PROJECT_DIR)/.derivedData" \
+		CODE_SIGNING_ALLOWED=YES \
+		CODE_SIGN_IDENTITY=- \
+		CODE_SIGN_STYLE=Manual \
 		test
+
+verify-harness:
+	@python3 -m unittest discover -s Scripts/tests -p 'test_*.py'
 
 contract-check:
 	@node Scripts/generate-api-contract.mjs --check

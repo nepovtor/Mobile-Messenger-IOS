@@ -25,31 +25,32 @@ Do not upload populated environment files, certificates, provisioning profiles, 
 
 Run checks related to the code you changed:
 
-`~
+```bash
+make verify-harness
 make contract-check
 Scripts/verify-production-security.sh
 git diff --check
-`~
+```
 
 Backend, from `server/` after `npm ci`:
 
-`~
+```bash
 npm run format:check
 npm run lint
 npm test
 npm run build
-`~
+```
 
 Web, from `web/` after `npm ci`:
 
-`~
+```bash
 npm run format:check
 npm run lint
 npm test
 npm run build
-`~
+```
 
-For iOS, use the simulator test command documented under [Verification](README.md#verification). CI also runs platform checks; report any skipped checks honestly.
+For iOS, use `make test-ios` (or pass `SIMULATOR_ID=<UDID>` for a specific installed simulator). CI also runs the separate Matrix iOS–Web interoperability acceptance test. See the [QA verification guide](docs/QA_VERIFICATION.md) for safe reproduction, required checks, and what remains unverified. Report skipped checks honestly.
 
 ## Pull request expectations
 
