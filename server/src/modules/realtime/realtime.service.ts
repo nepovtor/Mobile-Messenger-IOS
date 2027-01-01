@@ -4,7 +4,18 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from "@nestjs/common";
-import { Observable, Subject, Subscription, interval, map, merge } from "rxjs";
+import {
+  EMPTY,
+  Observable,
+  Subject,
+  Subscription,
+  defer,
+  finalize,
+  interval,
+  map,
+  merge,
+  takeUntil,
+} from "rxjs";
 import { WebSocket } from "ws";
 import { ChatEventsService } from "../chat-events/chat-events.service";
 import {
@@ -38,10 +49,20 @@ const MAX_CONNECTIONS_PER_USER = 8;
 const MAX_CONNECTIONS_PER_IP = 24;
 const EVENT_RATE_WINDOW_MS = 10_000;
 const MAX_EVENTS_PER_TYPE_PER_WINDOW = 60;
+// Allow a maximum-size encrypted envelope (~1.5 MiB) while bounding queued
+// bytes per socket. Slow consumers reconnect and recover through their inbox.
+const MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
+
+type StreamEntry = {
+  subject: Subject<MessageEvent>;
+  subscribers: number;
+};
 
 @Injectable()
 export class RealtimeService implements OnModuleInit, OnModuleDestroy {
-  private readonly userStreams = new Map<string, Subject<MessageEvent>>();
+  private readonly userStreams = new Map<string, StreamEntry>();
+  private readonly shutdown = new Subject<void>();
+  private destroyed = false;
   private readonly userConnections = new Map<string, Set<WebSocket>>();
   private readonly ipConnections = new Map<string, Set<WebSocket>>();
   private readonly connectionMeta = new Map<WebSocket, ConnectionMeta>();
@@ -64,27 +85,55 @@ export class RealtimeService implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleDestroy(): void {
+    this.destroyed = true;
     this.chatEventsSubscription?.unsubscribe();
     this.chatEventsSubscription = null;
     if (this.heartbeatTimer) {
       clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
     }
+    this.shutdown.next();
+    this.shutdown.complete();
+    for (const socket of this.connectionMeta.keys()) {
+      this.disconnectSocket(socket);
+    }
   }
 
   subscribe(userID: string): Observable<MessageEvent> {
-    const stream = this.getStream(userID);
-    return merge(
-      stream.asObservable(),
-      interval(15000).pipe(
-        map(
-          (): MessageEvent => ({
-            type: "keepalive",
-            data: { timestamp: new Date().toISOString() },
-          }),
+    // An observable can be composed without being subscribed. Allocate only
+    // on actual subscription and release the per-user subject on final close.
+    return defer(() => {
+      if (this.destroyed) {
+        return EMPTY;
+      }
+      let entry = this.userStreams.get(userID);
+      if (!entry) {
+        entry = { subject: new Subject<MessageEvent>(), subscribers: 0 };
+        this.userStreams.set(userID, entry);
+      }
+      const stream = entry;
+      stream.subscribers += 1;
+      return merge(
+        stream.subject.asObservable(),
+        interval(15000).pipe(
+          map(
+            (): MessageEvent => ({
+              type: "keepalive",
+              data: { timestamp: new Date().toISOString() },
+            }),
+          ),
         ),
-      ),
-    );
+      ).pipe(
+        takeUntil(this.shutdown),
+        finalize(() => {
+          stream.subscribers -= 1;
+          if (stream.subscribers === 0) {
+            this.userStreams.delete(userID);
+            stream.subject.complete();
+          }
+        }),
+      );
+    });
   }
 
   registerConnection(
@@ -93,6 +142,13 @@ export class RealtimeService implements OnModuleInit, OnModuleDestroy {
     socket: WebSocket,
     ipKey = "unknown",
   ): boolean {
+    if (
+      this.destroyed ||
+      socket.readyState !== WebSocket.OPEN ||
+      this.connectionMeta.has(socket)
+    ) {
+      return false;
+    }
     const sockets = this.userConnections.get(userID) ?? new Set<WebSocket>();
     const ipSockets = this.ipConnections.get(ipKey) ?? new Set<WebSocket>();
     if (
@@ -132,27 +188,27 @@ export class RealtimeService implements OnModuleInit, OnModuleDestroy {
   }
 
   unregisterConnection(userID: string, socket: WebSocket): void {
-    const sockets = this.userConnections.get(userID);
-    if (!sockets) {
+    const meta = this.connectionMeta.get(socket);
+    // A stale disconnect for a different registration must not free the
+    // current session's IP quota or remove its listeners.
+    if (!meta || meta.userID !== userID) {
       return;
     }
 
-    sockets.delete(socket);
-    if (sockets.size === 0) {
+    const sockets = this.userConnections.get(userID);
+    sockets?.delete(socket);
+    if (sockets?.size === 0) {
       this.userConnections.delete(userID);
     }
 
-    const meta = this.connectionMeta.get(socket);
-    if (meta) {
-      const ipSockets = this.ipConnections.get(meta.ipKey);
-      ipSockets?.delete(socket);
-      if (ipSockets?.size === 0) {
-        this.ipConnections.delete(meta.ipKey);
-      }
-      socket.off("pong", meta.pongListener);
-      socket.off("close", meta.closeListener);
-      this.connectionMeta.delete(socket);
+    const ipSockets = this.ipConnections.get(meta.ipKey);
+    ipSockets?.delete(socket);
+    if (ipSockets?.size === 0) {
+      this.ipConnections.delete(meta.ipKey);
     }
+    socket.off("pong", meta.pongListener);
+    socket.off("close", meta.closeListener);
+    this.connectionMeta.delete(socket);
   }
 
   consumeEventQuota(socket: WebSocket, eventType: string): boolean {
@@ -176,7 +232,7 @@ export class RealtimeService implements OnModuleInit, OnModuleDestroy {
 
   sendToUser<T>(userID: string, event: RealtimeEventEnvelope<T>): void {
     this.sendEnvelope(userID, event);
-    this.getStream(userID).next({
+    this.userStreams.get(userID)?.subject.next({
       type: event.event,
       data:
         event.data === null
@@ -197,14 +253,20 @@ export class RealtimeService implements OnModuleInit, OnModuleDestroy {
       return;
     }
     const payload = JSON.stringify(event);
+    let failed = false;
     for (const socket of sockets) {
       const meta = this.connectionMeta.get(socket);
       if (
         meta?.deviceUuid === deviceUuid &&
-        socket.readyState === WebSocket.OPEN
+        !this.sendOnSocket(socket, payload)
       ) {
-        socket.send(payload);
+        failed = true;
       }
+    }
+    if (failed) {
+      // Keep the encrypted-message caller's best-effort audit semantics
+      // without skipping other healthy sockets registered to this device.
+      throw new Error("Realtime device delivery failed");
     }
   }
 
@@ -246,9 +308,47 @@ export class RealtimeService implements OnModuleInit, OnModuleDestroy {
 
     const payload = JSON.stringify(event);
     for (const socket of sockets) {
-      if (socket.readyState === WebSocket.OPEN) {
-        socket.send(payload);
-      }
+      this.sendOnSocket(socket, payload);
+    }
+  }
+
+  private sendOnSocket(socket: WebSocket, payload: string): boolean {
+    if (socket.readyState !== WebSocket.OPEN) {
+      this.disconnectSocket(socket);
+      return false;
+    }
+    if (
+      socket.bufferedAmount + Buffer.byteLength(payload) >
+      MAX_BUFFERED_BYTES
+    ) {
+      this.disconnectSocket(socket);
+      return false;
+    }
+    try {
+      socket.send(payload, (error) => {
+        if (error) {
+          this.disconnectSocket(socket);
+        }
+      });
+      return true;
+    } catch {
+      this.disconnectSocket(socket);
+      return false;
+    }
+  }
+
+  private disconnectSocket(socket: WebSocket): void {
+    const meta = this.connectionMeta.get(socket);
+    if (!meta) {
+      return;
+    }
+    this.unregisterConnection(meta.userID, socket);
+    try {
+      // No close handshake for a stalled transport: prevent it retaining
+      // queued frames, and let the client reconnect normally.
+      socket.terminate();
+    } catch {
+      // It is already detached. Other clients must still receive their events.
     }
   }
 
@@ -256,27 +356,23 @@ export class RealtimeService implements OnModuleInit, OnModuleDestroy {
     const now = Date.now();
 
     for (const [socket, meta] of this.connectionMeta.entries()) {
-      if (socket.readyState !== WebSocket.OPEN) {
-        this.unregisterConnection(meta.userID, socket);
+      if (
+        socket.readyState !== WebSocket.OPEN ||
+        now - meta.lastPongAt > this.heartbeatTimeoutMs
+      ) {
+        this.disconnectSocket(socket);
         continue;
       }
 
-      if (now - meta.lastPongAt > this.heartbeatTimeoutMs) {
-        socket.terminate();
-        this.unregisterConnection(meta.userID, socket);
-        continue;
+      try {
+        socket.ping(undefined, undefined, (error) => {
+          if (error) {
+            this.disconnectSocket(socket);
+          }
+        });
+      } catch {
+        this.disconnectSocket(socket);
       }
-
-      socket.ping();
     }
-  }
-
-  private getStream(userID: string): Subject<MessageEvent> {
-    let stream = this.userStreams.get(userID);
-    if (!stream) {
-      stream = new Subject<MessageEvent>();
-      this.userStreams.set(userID, stream);
-    }
-    return stream;
   }
 }
