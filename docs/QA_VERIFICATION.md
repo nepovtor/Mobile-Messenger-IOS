@@ -16,9 +16,11 @@ git diff --check
 ```
 
 The harness suite exercises the simulator inventory selector with synthetic
-inventories and tests PostgreSQL fixture readiness against a fake Docker command.
-It catches the initialization-server race without requiring a running database.
-These are **harness tests**, not database integration results.
+inventories, PostgreSQL fixture readiness with a fake Docker command, and the
+web audit gate with a fake npm command (requires Node.js, no install or registry
+access). It catches the initialization-server race and rejects incomplete npm
+audit responses without requiring a database or network. These are **harness
+tests**, not database integration or real registry audit results.
 
 ## Standard platform checks
 
