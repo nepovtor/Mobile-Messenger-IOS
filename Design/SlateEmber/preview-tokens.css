@@ -1,0 +1,73 @@
+/* Generated from tokens.json; run python3 validate.py --write. */
+
+[data-theme="dark"] {
+  --bf-background: #11151A;
+  --bf-sidebar: #171C22;
+  --bf-surface: #20272F;
+  --bf-raised: #26313C;
+  --bf-separator: #465463;
+  --bf-control: #141B22;
+  --bf-control-border: #687887;
+  --bf-text: #F1F3F4;
+  --bf-muted: #AAB5C0;
+  --bf-action: #E0A16D;
+  --bf-action-hover: #F2BC8F;
+  --bf-action-ink: #1C140E;
+  --bf-focus: #F2BC8F;
+  --bf-selected: #293A48;
+  --bf-selected-edge: #E0A16D;
+  --bf-bubble-own: #2A485C;
+  --bf-bubble-incoming: #20272F;
+  --bf-own-ink: #F1F3F4;
+  --bf-info: #9DC9F0;
+  --bf-success: #8AD4AC;
+  --bf-warning: #F1BD88;
+  --bf-danger: #FFA4AF;
+}
+
+[data-theme="light"] {
+  --bf-background: #F5F4F1;
+  --bf-sidebar: #FAF9F7;
+  --bf-surface: #FFFFFF;
+  --bf-raised: #E8ECEF;
+  --bf-separator: #A8B0B8;
+  --bf-control: #FFFFFF;
+  --bf-control-border: #77848E;
+  --bf-text: #182027;
+  --bf-muted: #52616E;
+  --bf-action: #985425;
+  --bf-action-hover: #81451E;
+  --bf-action-ink: #FFFFFF;
+  --bf-focus: #985425;
+  --bf-selected: #E6EDF1;
+  --bf-selected-edge: #985425;
+  --bf-bubble-own: #DAEAF2;
+  --bf-bubble-incoming: #FFFFFF;
+  --bf-own-ink: #182027;
+  --bf-info: #235C92;
+  --bf-success: #256747;
+  --bf-warning: #80501E;
+  --bf-danger: #A52E45;
+}
+
+:root {
+  --bf-space-4: 4px;
+  --bf-space-8: 8px;
+  --bf-space-12: 12px;
+  --bf-space-16: 16px;
+  --bf-space-24: 24px;
+  --bf-space-32: 32px;
+  --bf-space-48: 48px;
+  --bf-radius-control: 12px;
+  --bf-radius-card: 16px;
+  --bf-radius-bubble: 18px;
+  --bf-radius-small: 8px;
+  --bf-type-metadata: 12px;
+  --bf-type-body: 16px;
+  --bf-type-body-compact: 15px;
+  --bf-type-header: 20px;
+  --bf-type-display: 28px;
+  --bf-touch: 44px;
+  --bf-motion-fast: 120ms;
+  --bf-motion-standard: 180ms;
+}
