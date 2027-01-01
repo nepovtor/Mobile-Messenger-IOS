@@ -36,7 +36,7 @@ describe("PushNotificationsPanel", () => {
 
     expect(screen.getByText("Не поддерживается")).toBeInTheDocument();
     expect(
-      screen.getByText("В этом браузере web push недоступен."),
+      screen.getByText("В этом браузере уведомления недоступны."),
     ).toBeInTheDocument();
   });
 
@@ -69,7 +69,7 @@ describe("PushNotificationsPanel", () => {
     expect(screen.getByText("Включены")).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Новые сообщения будут приходить как реальные push-уведомления.",
+        "Новые сообщения будут приходить в уведомлениях браузера.",
       ),
     ).toBeInTheDocument();
   });
