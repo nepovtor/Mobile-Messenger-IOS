@@ -611,11 +611,13 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
 @MainActor
 struct MatrixChatEntryView: View {
     @ObservedObject var container: AppContainer
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let initialChat: ChatListItem?
     @StateObject private var model: NativeMatrixWorkspaceModel
     @State private var choosingAttachment = false
     @State private var deletionTarget: NativeMatrixMessage?
     @State private var confirmingDeletion = false
+    @State private var showingTrustDetails = false
     init(container: AppContainer, initialChat: ChatListItem? = nil) {
         self.container = container
         self.initialChat = initialChat
@@ -701,20 +703,35 @@ struct MatrixChatEntryView: View {
     private func conversation(id: UUID, title: String) -> some View {
         let opened = model.openedChatID == id
         return VStack(spacing: 0) {
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: opened ? "lock.fill" : "lock")
-                    .foregroundStyle(AppTheme.infoInk)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(opened ? "Защищённая история открыта" : model.error == nil ? "Проверяем комнату и ключи" : "История пока недоступна")
-                        .font(.subheadline.weight(.semibold))
-                    Text("Отправка проверяет ключи и состав участников. Подтверждение устройств доступно в меню.")
-                        .font(.caption).foregroundStyle(AppTheme.muted)
+            Button { showingTrustDetails = true } label: {
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: opened ? "lock.fill" : "lock")
+                        .foregroundStyle(AppTheme.infoInk)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(opened ? "Защищённая история открыта" : model.error == nil ? "Проверяем комнату и ключи" : "История пока недоступна")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(AppTheme.text)
+                        if !dynamicTypeSize.isAccessibilitySize {
+                            Text("Отправка проверяет ключи и состав участников. Подтверждение устройств доступно в меню.")
+                                .font(.caption)
+                                .foregroundStyle(AppTheme.muted)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "info.circle")
+                        .foregroundStyle(AppTheme.infoInk)
+                        .accessibilityHidden(true)
                 }
-                Spacer(minLength: 0)
+                .multilineTextAlignment(.leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .background(AppTheme.surface)
             }
-            .padding(14)
-            .background(AppTheme.surface)
+            .buttonStyle(.plain)
+            .accessibilityHint("Подробнее о проверке ключей и участников")
             .overlay(alignment: .bottom) { Divider().overlay(AppTheme.border) }
 
             if let error = model.error {
@@ -776,8 +793,8 @@ struct MatrixChatEntryView: View {
                         .lineLimit(1...5)
                         .padding(12)
                         .frame(minHeight: 44)
-                        .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 12))
-                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(AppTheme.border, lineWidth: 1) }
+                        .background(AppTheme.control, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(AppTheme.controlBorder, lineWidth: 1) }
                     Button { Task { await model.send() } } label: {
                         Image(systemName: model.editing == nil ? "arrow.up" : "checkmark")
                             .font(.headline)
@@ -801,8 +818,14 @@ struct MatrixChatEntryView: View {
                     Button("Подтвердить устройство", systemImage: "iphone.and.arrow.forward") { Task { await model.requestDeviceVerification() } }
                     Button("Проверить собеседника", systemImage: "person.badge.shield.checkmark") { Task { await model.requestDeviceVerification(peer: true) } }.disabled(!opened)
                     Button("Ключи и восстановление", systemImage: "key") { model.showRecoverySettings = true }
+                    Button("Как проверяется переписка", systemImage: "info.circle") { showingTrustDetails = true }
                 } label: { Label("Безопасность переписки", systemImage: "lock.shield") }
             }
+        }
+        .sheet(isPresented: $showingTrustDetails, onDismiss: {
+            if model.deviceVerification?.isPending == true { model.showDeviceVerification = true }
+        }) {
+            NativeMatrixTrustDetailsView(opened: opened)
         }
         .confirmationDialog("Удалить сообщение?", isPresented: $confirmingDeletion, titleVisibility: .visible) {
             Button("Удалить сообщение", role: .destructive) {
@@ -879,6 +902,33 @@ private struct NativeMatrixNotice: View {
     }
 }
 
+private struct NativeMatrixTrustDetailsView: View {
+    let opened: Bool
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    NativeMatrixNotice(symbol: "lock", title: opened ? "Защищённая история открыта" : "История пока недоступна", detail: "Отображаются защищённые сообщения. Некоторые сообщения могут остаться недоступными, если на этом устройстве нет нужных ключей.", tint: AppTheme.infoInk)
+                    NativeMatrixNotice(symbol: "person.badge.shield.checkmark", title: "Проверка перед отправкой", detail: "Перед отправкой проверяются ключи и состав участников. Если проверка не проходит, сообщение не отправляется в обычном режиме.", tint: AppTheme.infoInk)
+                    NativeMatrixNotice(symbol: "checkmark.shield", title: "Подтверждение устройств", detail: "Открытая история не означает, что все устройства собеседника подтверждены. Для ручной проверки откройте меню «Безопасность переписки». Подтверждайте только полностью совпадающий код.", tint: AppTheme.infoInk)
+                }
+                .padding(20)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
+            }
+            .background(AppTheme.background.ignoresSafeArea())
+            .navigationTitle("Безопасность")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
 @MainActor
 private struct NativeMatrixRecoveryView: View {
     @ObservedObject var model: NativeMatrixWorkspaceModel
@@ -910,8 +960,8 @@ private struct NativeMatrixRecoveryView: View {
                         SecureField("Введите существующий ключ", text: $model.recoveryKey)
                             .textContentType(nil).textInputAutocapitalization(.never).autocorrectionDisabled()
                             .padding(14)
-                            .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 12))
-                            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(AppTheme.border, lineWidth: 1) }
+                            .background(AppTheme.control, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(AppTheme.controlBorder, lineWidth: 1) }
                             .disabled(model.busy || model.generatedRecoveryKey != nil)
                         Button("Восстановить ключи") { Task { await model.recover() } }
                             .buttonStyle(LiquidGlassProminentButtonStyle())
