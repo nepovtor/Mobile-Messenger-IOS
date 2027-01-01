@@ -42,6 +42,17 @@ struct NativeMatrixDescriptor: Decodable, Sendable {
             throw MatrixWorkspaceError.roomChanged
         }
     }
+
+    /// A new read must still authorize the exact binding and participants
+    /// checked before asynchronous SDK trust resolution.
+    func validateUnchanged(from previous: NativeMatrixDescriptor, owner: String) throws {
+        try previous.validate(chatID: previous.chatID, owner: owner)
+        try validate(chatID: previous.chatID, owner: owner)
+        guard roomID == previous.roomID, epoch == previous.epoch, boundEpoch == previous.boundEpoch,
+              Set(participants.map(\.matrixUserID)) == Set(previous.participants.map(\.matrixUserID)) else {
+            throw MatrixWorkspaceError.roomChanged
+        }
+    }
 }
 
 enum MatrixWorkspaceError: LocalizedError {
@@ -91,7 +102,7 @@ final class MatrixMetadataService {
 
     private func request<T: Decodable>(_ path: String, body: Data? = nil) async throws -> T {
         guard let credential = await token() else { throw AppError.unauthorized }
-        var request = URLRequest(url: baseURL.appendingAPIPath(path))
+        var request = URLRequest(url: baseURL.appendingAPIPath(path), cachePolicy: .reloadIgnoringLocalCacheData)
         request.timeoutInterval = 20
         request.httpMethod = body == nil ? "GET" : "POST"
         request.httpBody = body

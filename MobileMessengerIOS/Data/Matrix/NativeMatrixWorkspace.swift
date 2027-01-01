@@ -272,14 +272,8 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
         guard try await room.latestEncryptionState() == .encrypted, await room.isEncrypted() else {
             throw MatrixWorkspaceError.roomChanged
         }
-        let iterator = try await room.members()
-        guard iterator.len() <= 128 else { throw MatrixWorkspaceError.roomChanged }
-        var actual: [String] = []
-        while let chunk = iterator.nextChunk(chunkSize: 128), !chunk.isEmpty {
-            actual += chunk.filter { $0.membership == .join || $0.membership == .invite }.map(\.userId)
-        }
         let expected = descriptor.participants.map(\.matrixUserID)
-        guard actual.count == expected.count, Set(actual) == Set(expected) else { throw MatrixWorkspaceError.roomChanged }
+        try await validateMembership(room: room, expected: expected)
         for participant in expected {
             if let identity = try await client.encryption().userIdentity(userId: participant, fallbackToServer: true),
                identity.hasVerificationViolation() || (identity.wasPreviouslyVerified() && !identity.isVerified()) {
@@ -287,13 +281,33 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
             }
         }
         guard generation == current else { throw MatrixWorkspaceError.sessionClosed }
+        // Membership and epoch may change during SDK device lookups. Require
+        // a fresh backend snapshot and inspect current SDK membership again.
+        let latest = try await metadata.descriptor(chatID: chatID)
+        try latest.validateUnchanged(from: descriptor, owner: config.expectedUserID)
+        guard generation == current, room.membership() == .joined,
+              try await room.latestEncryptionState() == .encrypted, await room.isEncrypted() else {
+            throw MatrixWorkspaceError.roomChanged
+        }
+        try await validateMembership(room: room, expected: expected)
+        guard generation == current, room.membership() == .joined else { throw MatrixWorkspaceError.sessionClosed }
         return room
+    }
+
+    private func validateMembership(room: Room, expected: [String]) async throws {
+        let iterator = try await room.members()
+        guard iterator.len() <= 128 else { throw MatrixWorkspaceError.roomChanged }
+        var actual: [String] = []
+        while let chunk = iterator.nextChunk(chunkSize: 128), !chunk.isEmpty {
+            actual += chunk.filter { $0.membership == .join || $0.membership == .invite }.map(\.userId)
+        }
+        guard actual.count == expected.count, Set(actual) == Set(expected) else { throw MatrixWorkspaceError.roomChanged }
     }
 
     func send() async {
         guard ready, !busy, let chatID = selected, let client, let config,
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.utf16.count <= 4000 else { return }
-        busy = true; let current = generation; let selection = selectionGeneration; let body = text
+        busy = true; let current = generation; let selection = selectionGeneration; let body = text; let editTarget = editing
         defer { if generation == current { busy = false } }
         do {
             guard client.encryption().verificationState() == .verified else {
@@ -302,11 +316,15 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
             let room = try await protectedRoom(chatID: chatID, client: client, config: config, generation: current)
             guard generation == current, selectionGeneration == selection else { throw MatrixWorkspaceError.sessionClosed }
             let next = try await room.timeline()
+            guard generation == current, selectionGeneration == selection,
+                  client.encryption().verificationState() == .verified else {
+                throw MatrixWorkspaceError.roomChanged
+            }
             guard let content = next.createMessageContent(msgType: .text(content: TextMessageContent(body: body, formatted: nil))) else {
                 throw MatrixWorkspaceError.roomChanged
             }
             room.enableSendQueue(enable: true)
-            if let editing { try await next.edit(eventOrTransactionId: editing, newContent: .roomMessage(content: content)) }
+            if let editTarget { try await next.edit(eventOrTransactionId: editTarget, newContent: .roomMessage(content: content)) }
             else { _ = try await next.send(msg: content) }
             if generation == current, selectionGeneration == selection { text = ""; editing = nil }
         } catch { if generation == current { self.error = error.localizedDescription } }
@@ -342,6 +360,10 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
             let room = try await protectedRoom(chatID: chatID, client: client, config: config, generation: current)
             guard generation == current, selectionGeneration == selection else { return }
             let next = try await room.timeline()
+            guard generation == current, selectionGeneration == selection,
+                  client.encryption().verificationState() == .verified else {
+                throw MatrixWorkspaceError.roomChanged
+            }
             let params = UploadParameters(source: .data(bytes: data, filename: String(url.lastPathComponent.prefix(160))),
                 caption: nil, formattedCaption: nil, mentions: nil, inReplyTo: nil)
             room.enableSendQueue(enable: true)
@@ -385,7 +407,9 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
         do {
             let room = try await protectedRoom(chatID: chatID, client: client, config: config, generation: current)
             guard generation == current, selectionGeneration == selection else { return }
-            try await room.timeline().redactEvent(eventOrTransactionId: message.eventID, reason: nil)
+            let next = try await room.timeline()
+            guard generation == current, selectionGeneration == selection else { return }
+            try await next.redactEvent(eventOrTransactionId: message.eventID, reason: nil)
         } catch { if generation == current { self.error = error.localizedDescription } }
     }
 
@@ -398,15 +422,18 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
             guard client.encryption().verificationState() == .verified else { throw MatrixWorkspaceError.roomChanged }
             let room = try await protectedRoom(chatID: chatID, client: client, config: config, generation: current)
             guard generation == current, selectionGeneration == selection else { return }
+            let next = try await room.timeline()
+            guard generation == current, selectionGeneration == selection,
+                  client.encryption().verificationState() == .verified else { return }
             room.enableSendQueue(enable: true)
-            _ = try await room.timeline().retrySend(itemId: message.eventID, target: .event)
+            _ = try await next.retrySend(itemId: message.eventID, target: .event)
         } catch { if generation == current { self.error = error.localizedDescription } }
     }
 
     func requestDeviceVerification(peer: Bool = false) async {
         guard let deviceVerification, !busy else { return }
         if deviceVerification.isPending { showDeviceVerification = true; return }
-        let current = generation
+        let current = generation; let selection = selectionGeneration
         do {
             var userID: String?
             if peer {
@@ -418,7 +445,7 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
                 guard peers.count == 1 else { throw MatrixWorkspaceError.roomChanged }
                 userID = peers[0].matrixUserID
             }
-            guard generation == current else { return }
+            guard generation == current, !peer || selectionGeneration == selection else { return }
             showDeviceVerification = true
             try await deviceVerification.request(userID: userID)
         } catch { if generation == current { self.error = error.localizedDescription } }

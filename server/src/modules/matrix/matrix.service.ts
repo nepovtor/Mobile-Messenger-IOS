@@ -8,6 +8,12 @@ import { MatrixConfig, matrixConfig, matrixUserID } from "./matrix.config";
 import type { BindMatrixRoomDto } from "./matrix.controller";
 
 type Participant = { user_id: string; display_name: string; status: string };
+type DescriptorRow = Participant & {
+  encryption_epoch: number;
+  room_id: string | null;
+  bound_by_user_id: string | null;
+  bound_epoch: number | null;
+};
 type Binding = {
   room_id: string;
   bound_by_user_id: string;
@@ -48,26 +54,33 @@ export class MatrixService {
   }
   async descriptor(subject: string, chatID: string) {
     const config = this.requireConfig();
-    const participants = await this.participants(
-      this.database.manager,
-      subject,
-      chatID,
+    // One PostgreSQL statement, hence one MVCC snapshot. Separate reads of
+    // membership, epoch and binding could combine old authorization with new
+    // state during a concurrent membership change or account revocation.
+    const participants: DescriptorRow[] = await this.database.query(
+      `SELECT p.user_id, u.display_name, u.status, c.encryption_epoch,
+        b.room_id, b.bound_by_user_id, b.bound_epoch
+      FROM chats c
+      JOIN chat_participants p ON p.chat_id=c.id
+      JOIN users u ON u.id=p.user_id
+      LEFT JOIN matrix_lifecycle.chat_rooms b ON b.chat_id=c.id
+      WHERE c.id=$1 AND EXISTS (
+        SELECT 1 FROM chat_participants own
+        JOIN users caller ON caller.id=own.user_id
+        WHERE own.chat_id=c.id AND own.user_id=$2 AND caller.status='active'
+      )
+      ORDER BY p.user_id LIMIT 129`,
+      [chatID, subject],
     );
-    const chats: { encryption_epoch: number }[] = await this.database.query(
-      `SELECT encryption_epoch FROM chats WHERE id=$1`,
-      [chatID],
-    );
-    const bindings: Binding[] = await this.database.query(
-      `SELECT room_id, bound_by_user_id, bound_epoch FROM matrix_lifecycle.chat_rooms WHERE chat_id=$1`,
-      [chatID],
-    );
-    if (!chats[0]) throw new NotFoundException();
+    const snapshot = participants[0];
+    if (!snapshot || participants.length > 128)
+      throw new NotFoundException("Chat unavailable");
     return {
       chatID,
-      roomID: bindings[0]?.room_id ?? null,
-      epoch: chats[0].encryption_epoch,
-      boundEpoch: bindings[0]?.bound_epoch ?? null,
-      boundByUserID: bindings[0]?.bound_by_user_id ?? null,
+      roomID: snapshot.room_id,
+      epoch: snapshot.encryption_epoch,
+      boundEpoch: snapshot.bound_epoch,
+      boundByUserID: snapshot.bound_by_user_id,
       participants: participants.map((row) => ({
         userID: row.user_id,
         matrixUserID: matrixUserID(row.user_id, config.serverName),

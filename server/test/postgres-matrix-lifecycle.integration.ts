@@ -6,13 +6,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { MatrixRoomBindingsAndRevocationOutbox20261006160000 } from "../src/database/migrations/20261006160000-MatrixRoomBindingsAndRevocationOutbox";
-import { DataSource } from "typeorm";
+import { DataSource, QueryRunner } from "typeorm";
 import request from "supertest";
 import {
   createTestApp,
   authenticateByCode,
 } from "./support/auth-chat-test-harness";
 import { MatrixRevocationWorker } from "../src/modules/matrix/matrix-revocation.worker";
+import { MatrixService } from "../src/modules/matrix/matrix.service";
 import { SessionService } from "../src/modules/sessions/session.service";
 import { SessionPrincipalType } from "../src/entities/auth-session.entity";
 const url = process.env["E2EE_TEST_DATABASE_URL"];
@@ -170,6 +171,65 @@ test("Matrix lifecycle uses real PostgreSQL transactions and the existing plaint
     },
   );
   await t.test(
+    "descriptor never mixes membership from an old snapshot with a new epoch",
+    async (subtest) => {
+      const id = await chat([bob.userID, outsider.userID]);
+      const service = app.get(MatrixService);
+      const initial = await service.descriptor(alice.userID, id);
+      assert.equal(initial.epoch, 1);
+      assert.equal(initial.participants.length, 3);
+      // Commit a membership change after the first descriptor query has read
+      // its rows. A multi-statement READ COMMITTED implementation used to
+      // return the three old participants alongside the new epoch.
+      const originalQuery = db.query.bind(db);
+      let changed = false;
+      const interception = subtest.mock.method(
+        db,
+        "query",
+        async (
+          statement: string,
+          parameters?: unknown[],
+          runner?: QueryRunner,
+        ) => {
+          const result: unknown = await originalQuery(
+            statement,
+            parameters,
+            runner,
+          );
+          if (
+            !changed &&
+            statement.includes("chat_participants") &&
+            parameters?.[0] === id
+          ) {
+            changed = true;
+            await db.transaction(async (manager) => {
+              await manager.query(
+                "DELETE FROM chat_participants WHERE chat_id=$1 AND user_id=$2",
+                [id, outsider.userID],
+              );
+              await manager.query(
+                "UPDATE chats SET encryption_epoch=2 WHERE id=$1",
+                [id],
+              );
+            });
+          }
+          return result;
+        },
+      );
+      const snapshot = await service.descriptor(alice.userID, id);
+      interception.mock.restore();
+      assert.equal(changed, true);
+      assert.deepEqual(snapshot, initial);
+      const latest = await service.descriptor(alice.userID, id);
+      assert.equal(latest.epoch, 2);
+      assert.equal(latest.participants.length, 2);
+      await assert.rejects(
+        service.descriptor(outsider.userID, id),
+        /Chat unavailable/,
+      );
+    },
+  );
+  await t.test(
     "rollback does not leak a revocation and committed generations remain pending",
     async () => {
       await assert.rejects(
@@ -205,6 +265,12 @@ test("Matrix lifecycle uses real PostgreSQL transactions and the existing plaint
       )[0];
       assert.equal(row.generation, "2");
       assert.equal(row.completed_generation, "0");
+      // The service itself checks caller status in its authorization snapshot,
+      // even when the caller passed an earlier HTTP authentication check.
+      await assert.rejects(
+        app.get(MatrixService).descriptor(bob.userID, chatID),
+        /Chat unavailable/,
+      );
     },
   );
   await t.test(

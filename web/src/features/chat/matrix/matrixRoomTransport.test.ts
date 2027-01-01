@@ -31,6 +31,7 @@ function fixture({
   encrypted = true,
   foreignMember = false,
   changedIdentity = false,
+  crossSigningReady = true,
 } = {}) {
   const room = {
     roomId: descriptor.roomID,
@@ -57,7 +58,7 @@ function fixture({
     getRoom: () => room,
     sendTextMessage: send,
     getCrypto: () => ({
-      isCrossSigningReady: async () => true,
+      isCrossSigningReady: async () => crossSigningReady,
       isEncryptionEnabledInRoom: async () => encrypted,
       getUserVerificationStatus: async () => ({
         needsUserApproval: changedIdentity,
@@ -89,6 +90,76 @@ describe("protected room delivery", () => {
       transport.sendText("chat-one", "Private message"),
     ).rejects.toThrow("защиты");
     expect(send).not.toHaveBeenCalled();
+  });
+
+  it("re-checks the server epoch after asynchronous SDK trust verification", async () => {
+    const { transport, send, client } = fixture();
+    const sdkCrypto = client.getCrypto()!;
+    const getStatus = sdkCrypto.getUserVerificationStatus;
+    vi.spyOn(client, "getCrypto").mockReturnValue(sdkCrypto);
+    vi.spyOn(sdkCrypto, "getUserVerificationStatus").mockImplementation(
+      async (userID) => {
+        descriptor = { ...descriptor, epoch: 3 };
+        return getStatus(userID);
+      },
+    );
+    await expect(
+      transport.sendText("chat-one", "must not send"),
+    ).rejects.toThrow("защиты");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("re-checks Matrix membership when state changes during trust verification", async () => {
+    const { transport, send, client, room } = fixture();
+    const sdkCrypto = client.getCrypto()!;
+    const getStatus = sdkCrypto.getUserVerificationStatus;
+    vi.spyOn(client, "getCrypto").mockReturnValue(sdkCrypto);
+    vi.spyOn(sdkCrypto, "getUserVerificationStatus").mockImplementation(
+      async (userID) => {
+        vi.spyOn(room, "getMembers").mockReturnValue([
+          ...[own, peer, "@mallory:matrix.example"].map((userId) => ({
+            userId,
+            membership: "join",
+          })),
+        ] as ReturnType<Room["getMembers"]>);
+        return getStatus(userID);
+      },
+    );
+    await expect(
+      transport.sendText("chat-one", "must not send"),
+    ).rejects.toThrow("Участники");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("refuses a fresh descriptor with changed participants even if the epoch matches", async () => {
+    const { transport, send } = fixture();
+    vi.mocked(matrixApi.descriptor)
+      .mockResolvedValueOnce(descriptor)
+      .mockResolvedValueOnce({
+        ...descriptor,
+        participants: descriptor.participants.map((p) =>
+          p.matrixUserID === peer
+            ? { ...p, matrixUserID: "@different:matrix.example" }
+            : p,
+        ),
+      });
+    await expect(
+      transport.sendText("chat-one", "must not send"),
+    ).rejects.toThrow("защиты");
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("does not edit encrypted content without cross-signing readiness", async () => {
+    const { transport, client, room } = fixture({ crossSigningReady: false });
+    client.sendMessage = vi.fn();
+    room.findEventById = vi.fn(() => ({
+      getSender: () => own,
+      isEncrypted: () => true,
+    })) as never;
+    await expect(
+      transport.editText("chat-one", "$mine", "new body"),
+    ).rejects.toThrow("подтвердите");
+    expect(client.sendMessage).not.toHaveBeenCalled();
   });
 
   it("uses the bound room and stable transaction ID through the official SDK", async () => {

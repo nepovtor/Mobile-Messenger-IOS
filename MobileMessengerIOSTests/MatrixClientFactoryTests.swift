@@ -45,6 +45,21 @@ final class MatrixClientFactoryTests: XCTestCase {
         XCTAssertThrowsError(try foreign.validate(chatID: chatID, owner: "@other:matrix.example"))
     }
 
+    func testNativeDescriptorRechecksExactEpochAndMembership() throws {
+        let chatID = UUID()
+        let ownID = "@owner:matrix.example"
+        let own = NativeMatrixDescriptor.Participant(userID: UUID(), matrixUserID: ownID, displayName: "Owner", active: true)
+        let peer = NativeMatrixDescriptor.Participant(userID: UUID(), matrixUserID: "@peer:matrix.example", displayName: "Peer", active: true)
+        let foreign = NativeMatrixDescriptor.Participant(userID: UUID(), matrixUserID: "@other:matrix.example", displayName: "Other", active: true)
+        let previous = NativeMatrixDescriptor(chatID: chatID, roomID: "!room:matrix.example", epoch: 1, boundEpoch: 1, participants: [own, peer])
+        let reordered = NativeMatrixDescriptor(chatID: chatID, roomID: previous.roomID, epoch: 1, boundEpoch: 1, participants: [peer, own])
+        XCTAssertNoThrow(try reordered.validateUnchanged(from: previous, owner: ownID))
+        let newEpoch = NativeMatrixDescriptor(chatID: chatID, roomID: previous.roomID, epoch: 2, boundEpoch: 2, participants: [own, peer])
+        XCTAssertThrowsError(try newEpoch.validateUnchanged(from: previous, owner: ownID))
+        let switchedPeer = NativeMatrixDescriptor(chatID: chatID, roomID: previous.roomID, epoch: 1, boundEpoch: 1, participants: [own, foreign])
+        XCTAssertThrowsError(try switchedPeer.validateUnchanged(from: previous, owner: ownID))
+    }
+
     func testClosedNativeSessionCannotReplaceNewlyRefreshedCredentials() throws {
         let owner = UUID()
         let config = NativeMatrixConfig(homeserverURL: URL(string: "https://matrix.example")!, issuerURL: URL(string: "https://auth.example")!, serverName: "matrix.example", expectedUserID: "@u_\(owner.uuidString.replacingOccurrences(of: "-", with: "").lowercased()):matrix.example")

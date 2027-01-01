@@ -65,6 +65,7 @@ export const matrixApi = {
   descriptor(chatID: string) {
     return httpRequest<MatrixChatDescriptor>(
       `/matrix/chats/${encodeURIComponent(chatID)}`,
+      { cache: "no-store" },
     );
   },
   bind(chatID: string, roomID: string, epoch: number) {

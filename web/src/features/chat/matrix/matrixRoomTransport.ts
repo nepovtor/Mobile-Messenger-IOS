@@ -56,7 +56,10 @@ export function assertRoomMembership(
 export class MatrixRoomTransport {
   private active = true;
   private readonly downloads = new Set<AbortController>();
-  private readonly opening = new Map<string, Promise<Room>>();
+  private readonly opening = new Map<
+    string,
+    Promise<{ room: Room; descriptor: MatrixChatDescriptor }>
+  >();
   constructor(readonly client: MatrixClient) {}
   close(): void {
     this.active = false;
@@ -67,20 +70,38 @@ export class MatrixRoomTransport {
     if (!this.active) throw new Error("Сессия закрыта");
   }
 
-  async open(chatID: string): Promise<Room> {
+  open(chatID: string): Promise<Room> {
+    return this.openChecked(chatID, false);
+  }
+
+  private async openChecked(chatID: string, write: boolean): Promise<Room> {
     this.requireActive();
-    const current = this.opening.get(chatID);
-    if (current) return current;
-    const opening = this.openValidated(chatID);
-    this.opening.set(chatID, opening);
+    // Do not provision or bind a room from a write attempted by an unverified
+    // device. Re-check readiness again during validation after room acquisition.
+    if (write && !(await this.client.getCrypto()?.isCrossSigningReady()))
+      throw new Error(
+        "Настройте восстановление или подтвердите это устройство",
+      );
+    this.requireActive();
+    // Share only room acquisition (which may create/bind the room), never a
+    // finished security check between independent reads and writes.
+    let opening = this.opening.get(chatID);
+    if (!opening) {
+      opening = this.acquireRoom(chatID);
+      this.opening.set(chatID, opening);
+    }
     try {
-      return await opening;
+      const { room, descriptor } = await opening;
+      await this.validate(room, descriptor, write);
+      return room;
     } finally {
       if (this.opening.get(chatID) === opening) this.opening.delete(chatID);
     }
   }
 
-  private async openValidated(chatID: string): Promise<Room> {
+  private async acquireRoom(
+    chatID: string,
+  ): Promise<{ room: Room; descriptor: MatrixChatDescriptor }> {
     this.requireActive();
     const ownID = this.client.getUserId();
     if (!ownID) throw new Error("Войдите в защищённую переписку");
@@ -132,35 +153,46 @@ export class MatrixRoomTransport {
     if (room?.getMyMembership() !== "join")
       room = await this.client.joinRoom(descriptor.roomID);
     if (!room) throw new Error("Комната ещё синхронизируется");
-    await this.validate(room, descriptor);
     this.requireActive();
-    return room;
+    return { room, descriptor };
+  }
+
+  private assertRoomState(room: Room, descriptor: MatrixChatDescriptor): void {
+    this.requireActive();
+    const ownID = this.client.getUserId();
+    if (
+      !ownID ||
+      room.roomId !== descriptor.roomID ||
+      room.getMyMembership() !== "join"
+    )
+      throw new Error("Неверный аккаунт или диалог");
+    requireDescriptor(descriptor, ownID);
+    const encryption = room.currentState
+      .getStateEvents(EventType.RoomEncryption, "")
+      ?.getContent();
+    if (encryption?.algorithm !== "m.megolm.v1.aes-sha2")
+      throw new Error("Шифрование комнаты не подтверждено. Отправка запрещена");
+    assertRoomMembership(
+      descriptor.participants.map((participant) => participant.matrixUserID),
+      room.getMembers(),
+    );
   }
 
   private async validate(
     room: Room,
     descriptor: MatrixChatDescriptor,
+    write: boolean,
   ): Promise<void> {
-    const ownID = this.client.getUserId();
-    if (!ownID || room.roomId !== descriptor.roomID)
-      throw new Error("Неверный аккаунт или диалог");
-    requireDescriptor(descriptor, ownID);
     await room.loadMembersIfNeeded();
-    const encryption = room.currentState
-      .getStateEvents(EventType.RoomEncryption, "")
-      ?.getContent();
+    this.assertRoomState(room, descriptor);
     const crypto = this.client.getCrypto();
-    if (
-      !crypto ||
-      encryption?.algorithm !== "m.megolm.v1.aes-sha2" ||
-      !(await crypto.isEncryptionEnabledInRoom(room.roomId))
-    ) {
+    if (!crypto || !(await crypto.isEncryptionEnabledInRoom(room.roomId))) {
       throw new Error("Шифрование комнаты не подтверждено. Отправка запрещена");
     }
-    assertRoomMembership(
-      descriptor.participants.map((participant) => participant.matrixUserID),
-      room.getMembers(),
-    );
+    if (write && !(await crypto.isCrossSigningReady()))
+      throw new Error(
+        "Настройте восстановление или подтвердите это устройство",
+      );
     for (const participant of descriptor.participants) {
       const verification = await crypto.getUserVerificationStatus(
         participant.matrixUserID,
@@ -174,7 +206,29 @@ export class MatrixRoomTransport {
         );
       }
     }
+    // Trust checks and the SDK member load are asynchronous. A descriptor
+    // fetched before them cannot authorize a write after the epoch/participants
+    // have changed. Re-read the app's current snapshot, then synchronously
+    // inspect current SDK room state as the last preflight step.
     this.requireActive();
+    const latest = await matrixApi.descriptor(descriptor.chatID);
+    const ownID = this.client.getUserId();
+    if (!ownID || latest.chatID !== descriptor.chatID)
+      throw new Error("Неверный аккаунт или диалог");
+    requireDescriptor(latest, ownID);
+    const expected = descriptor.participants.map((p) => p.matrixUserID).sort();
+    const actual = latest.participants.map((p) => p.matrixUserID).sort();
+    if (
+      latest.roomID !== descriptor.roomID ||
+      latest.epoch !== descriptor.epoch ||
+      latest.boundEpoch !== descriptor.boundEpoch ||
+      actual.length !== expected.length ||
+      actual.some((id, index) => id !== expected[index])
+    )
+      throw new Error(
+        "Параметры защиты диалога изменились. Отправка приостановлена",
+      );
+    this.assertRoomState(room, latest);
   }
 
   async sendText(
@@ -184,11 +238,7 @@ export class MatrixRoomTransport {
   ): Promise<string> {
     if (!text.trim() || text.length > 4_000)
       throw new Error("Сообщение должно содержать от 1 до 4000 символов");
-    if (!(await this.client.getCrypto()?.isCrossSigningReady()))
-      throw new Error(
-        "Настройте восстановление или подтвердите это устройство",
-      );
-    const room = await this.open(chatID);
+    const room = await this.openChecked(chatID, true);
     this.requireActive();
     const pending = room
       .getPendingEvents()
@@ -207,14 +257,16 @@ export class MatrixRoomTransport {
   ): Promise<string> {
     if (!validAttachment(attachment, true))
       throw new Error("Параметры вложения повреждены");
-    if (!(await this.client.getCrypto()?.isCrossSigningReady()))
-      throw new Error("Подтвердите устройство перед отправкой");
-    const room = await this.open(chatID);
+    const room = await this.openChecked(chatID, true);
     this.requireActive();
     const pending = room
       .getPendingEvents()
       .find((event) => event.getTxnId() === transactionID);
-    if (pending) return (await this.client.resendEvent(pending, room)).event_id;
+    if (pending) {
+      const response = await this.client.resendEvent(pending, room);
+      this.requireActive();
+      return response.event_id;
+    }
     const ciphertext = attachmentBytes(attachment);
     let url: string;
     try {
@@ -229,7 +281,7 @@ export class MatrixRoomTransport {
     }
     this.requireActive();
     // Revalidate membership/epoch after upload before disclosing the media key.
-    const checked = await this.open(chatID);
+    const checked = await this.openChecked(chatID, true);
     if (checked.roomId !== room.roomId)
       throw new Error("Комната изменилась во время загрузки");
     const content = {
@@ -281,7 +333,7 @@ export class MatrixRoomTransport {
   async editText(chatID: string, eventID: string, text: string): Promise<void> {
     if (!text.trim() || text.length > 4_000)
       throw new Error("Сообщение должно содержать от 1 до 4000 символов");
-    const room = await this.open(chatID);
+    const room = await this.openChecked(chatID, true);
     this.requireActive();
     const original = room.findEventById(eventID);
     if (
@@ -296,15 +348,17 @@ export class MatrixRoomTransport {
       "m.new_content": { msgtype: MsgType.Text, body: text },
       "m.relates_to": { rel_type: RelationType.Replace, event_id: eventID },
     });
+    this.requireActive();
   }
 
   async redact(chatID: string, eventID: string): Promise<void> {
-    const room = await this.open(chatID);
+    const room = await this.openChecked(chatID, true);
     this.requireActive();
     const original = room.findEventById(eventID);
     if (!original || original.getSender() !== this.client.getUserId())
       throw new Error("Можно удалить только своё сообщение");
     await this.client.redactEvent(room.roomId, eventID);
+    this.requireActive();
   }
 
   async paginate(chatID: string): Promise<void> {
