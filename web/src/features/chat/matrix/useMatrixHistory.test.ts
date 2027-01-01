@@ -65,4 +65,27 @@ describe("protected history lifecycle", () => {
     rerender({ session: null });
     expect(result.current.messages).toEqual([]);
   });
+  it("clears old account history for the same chat ID until the new session validates", async () => {
+    const history = deferred<SecureMessage[]>();
+    const oldSession = {
+      client: new EventEmitter(),
+      transport: { history: async () => message("Old unlocked history") },
+    } as unknown as MatrixSession;
+    const newSession = {
+      client: new EventEmitter(),
+      transport: { history: () => history.promise },
+    } as unknown as MatrixSession;
+    const { result, rerender } = renderHook(
+      ({ session }) => useMatrixHistory(session, "same-chat"),
+      { initialProps: { session: oldSession } },
+    );
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.messages[0]?.body).toBe("Old unlocked history");
+    rerender({ session: newSession });
+    expect(result.current.messages).toEqual([]);
+    expect(result.current.status).toBe("loading");
+    await act(async () => history.resolve(message("New session history")));
+    expect(result.current.messages[0]?.body).toBe("New session history");
+    expect(result.current.status).toBe("ready");
+  });
 });

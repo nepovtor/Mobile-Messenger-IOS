@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { LockKeyhole } from "lucide-react";
+import "./matrixTrust.css";
 
 export function MatrixCallbackPage() {
   const [delivered, setDelivered] = useState(false);
@@ -21,12 +23,18 @@ export function MatrixCallbackPage() {
     window.close();
   }, []);
   return (
-    <main className="p-8 text-slate-200">
-      <h1 className="text-xl">
-        {delivered
-          ? "Можно закрыть окно входа"
-          : "Вернитесь в окно переписки и повторите вход"}
-      </h1>
+    <main className="mx-shell grid min-h-dvh place-items-center p-6">
+      <section className="mx-card w-full max-w-md space-y-4 p-7">
+        <LockKeyhole size={30} aria-hidden="true" className="mx-muted" />
+        <h1 className="text-xl font-semibold">
+          {delivered ? "Вернитесь в Backforth" : "Вернитесь в окно переписки"}
+        </h1>
+        <p role="status" className="mx-muted text-sm leading-6">
+          {delivered
+            ? "Ответ входа передан в защищённую переписку. Можно закрыть это окно."
+            : "Если вход не продолжился, повторите его из Backforth."}
+        </p>
+      </section>
     </main>
   );
 }

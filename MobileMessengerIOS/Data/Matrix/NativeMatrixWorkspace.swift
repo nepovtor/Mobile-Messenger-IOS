@@ -70,6 +70,8 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
     @Published var error: String?
     @Published var messages: [NativeMatrixMessage] = []
     @Published var selected: UUID?
+    @Published private(set) var openedChatID: UUID?
+    @Published private(set) var recoveryNotice: String?
     @Published var text = ""
     @Published var recoveryKey = ""
     @Published var generatedRecoveryKey: String?
@@ -106,6 +108,7 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
     }
 
     func loadConfiguration() async {
+        error = nil
         let current = generation
         do {
             let result = try await metadata.config(owner: owner)
@@ -225,7 +228,7 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
         guard ready, let client, let config else { return }
         let current = generation
         let selection = UUID(); selectionGeneration = selection
-        selected = chatID; messages = []; text = ""; editing = nil
+        selected = chatID; openedChatID = nil; messages = []; text = ""; editing = nil; error = nil
         timelineHandle?.cancel(); timelineHandle = nil
         timeline = nil; timelineItems = []
         do {
@@ -245,8 +248,16 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
             let handle = await next.addListener(listener: observer)
             guard generation == current, selectionGeneration == selection else { handle.cancel(); return }
             timelineHandle = handle
-            _ = try await next.paginateBackwards(numEvents: 50)
-        } catch { if generation == current, selectionGeneration == selection { self.error = error.localizedDescription } }
+            openedChatID = chatID
+            do { _ = try await next.paginateBackwards(numEvents: 50) }
+            catch { if generation == current, selectionGeneration == selection { self.error = error.localizedDescription } }
+        } catch {
+            if generation == current, selectionGeneration == selection {
+                openedChatID = nil; selectionGeneration = UUID()
+                timelineHandle?.cancel(); timelineHandle = nil; timeline = nil; timelineItems = []; messages = []
+                self.error = error.localizedDescription
+            }
+        }
     }
 
     private func protectedRoom(chatID: UUID, client: Client, config: NativeMatrixConfig, generation current: UUID) async throws -> Room {
@@ -453,7 +464,7 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
 
     func setupRecovery() async {
         guard let client, let config, !busy else { return }
-        let current = generation; busy = true
+        let current = generation; busy = true; error = nil; recoveryNotice = nil
         defer { if generation == current { busy = false } }
         do {
             let encryption = client.encryption()
@@ -471,8 +482,11 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
     func recover() async {
         guard let client, !busy else { return }
         let current = generation; let key = recoveryKey
-        recoveryKey = ""; busy = true
-        do { try await client.encryption().recover(recoveryKey: key) }
+        recoveryKey = ""; busy = true; error = nil; recoveryNotice = nil
+        do {
+            try await client.encryption().recover(recoveryKey: key)
+            if generation == current { recoveryNotice = "Ключи восстановлены. Доступная история появится после синхронизации." }
+        }
         catch { if generation == current { self.error = error.localizedDescription } }
         if generation == current { busy = false }
     }
@@ -496,8 +510,8 @@ final class NativeMatrixWorkspaceModel: NSObject, ObservableObject, ASWebAuthent
         let previous = sync; sync = nil
         let previousClient = client
         Task { await previousClient?.enableAllSendQueues(enable: false); await previous?.stop() }
-        timeline = nil; timelineItems = []; messages = []
-        client = nil; ready = false; busy = false; recoveryKey = ""; generatedRecoveryKey = nil; text = ""; editing = nil
+        timeline = nil; timelineItems = []; messages = []; openedChatID = nil
+        client = nil; ready = false; busy = false; recoveryKey = ""; generatedRecoveryKey = nil; recoveryNotice = nil; text = ""; editing = nil
     }
 
     private func authenticate(url: URL) async throws -> URL {
@@ -600,6 +614,8 @@ struct MatrixChatEntryView: View {
     let initialChat: ChatListItem?
     @StateObject private var model: NativeMatrixWorkspaceModel
     @State private var choosingAttachment = false
+    @State private var deletionTarget: NativeMatrixMessage?
+    @State private var confirmingDeletion = false
     init(container: AppContainer, initialChat: ChatListItem? = nil) {
         self.container = container
         self.initialChat = initialChat
@@ -614,78 +630,187 @@ struct MatrixChatEntryView: View {
                 if let initialChat { conversation(id: initialChat.id, title: initialChat.title) }
                 else { ChatListView(container: container, matrix: model) }
             } else {
-                NavigationStack {
-                    VStack(spacing: 16) {
-                        Text("Защищённая переписка").font(.title2)
-                        if model.config != nil {
-                            Text("Подтвердите вход своим номером. Сессия устройства хранится в Связке ключей.")
-                                .font(.body).foregroundStyle(.secondary)
-                            if model.revokedDevice {
-                                Text("Неотправленные сообщения остаются в хранилище прежнего устройства и не будут отправлены повторно.").font(.footnote)
-                                Button("Войти на новом устройстве") { Task { await model.replaceRevokedDevice() } }.disabled(model.busy)
-                            } else {
-                                Button("Открыть переписку") { Task { await model.connect() } }.disabled(model.busy)
-                            }
-                        } else if model.error == nil { ProgressView("Проверяем настройки переписки") }
-                        if let error = model.error { Text(error).foregroundStyle(.red).accessibilityLabel("Ошибка: \(error)") }
-                    }.padding(24)
-                }
+                unlockView
             }
         }
         .sheet(isPresented: $model.showDeviceVerification, onDismiss: { Task { await model.deviceVerification?.cancel() } }) {
             if let verification = model.deviceVerification { MatrixDeviceVerificationView(verification: verification) }
         }
-        .sheet(isPresented: $model.showRecoverySettings) { NativeMatrixRecoveryView(model: model) }
+        .sheet(isPresented: $model.showRecoverySettings, onDismiss: {
+            if model.deviceVerification?.isPending == true { model.showDeviceVerification = true }
+        }) {
+            NativeMatrixRecoveryView(model: model)
+        }
         .task { if model.config == nil && !model.legacy { await model.loadConfiguration() } }
     }
 
-    private func conversation(id: UUID, title: String) -> some View {
-        VStack(spacing: 0) {
-            if let error = model.error { Text(error).font(.footnote).foregroundStyle(.red).padding() }
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 16) {
-                    Button("Загрузить более ранние сообщения") { Task { await model.loadEarlier() } }.font(.footnote)
-                    ForEach(model.selected == id ? model.messages : []) { message in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(message.own ? "Вы" : message.sender).font(.caption).foregroundStyle(.secondary)
-                            Text(message.body).textSelection(.enabled)
-                            if message.attachment != nil { NativeMatrixAttachmentView(model: model, message: message) }
-                            Text(message.date, style: .time).font(.caption2).foregroundStyle(.secondary)
-                            if let warning = message.warning { Text(warning).font(.caption).foregroundStyle(.orange) }
-                        }.padding(12).frame(maxWidth: .infinity, alignment: message.own ? .trailing : .leading)
-                        .contextMenu {
-                            if message.own {
-                                if message.editable { Button("Изменить") { model.editing = message.eventID; model.text = message.body } }
-                                if message.canRetry { Button("Повторить отправку") { Task { await model.retry(message) } } }
-                                Button("Удалить", role: .destructive) { Task { await model.redact(message) } }
-                            }
+    private var unlockView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Image(systemName: "lock")
+                        .font(.title2.weight(.semibold))
+                        .frame(width: 52, height: 52)
+                        .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 14))
+                        .accessibilityHidden(true)
+                    Text("BACKFORTH").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(AppTheme.muted)
+                    Text("Открыть переписку").font(.largeTitle.weight(.bold))
+                    Text("Локальные ключи устройства хранятся в Связке ключей. Для нового входа подтвердите номер телефона.")
+                        .font(.body).foregroundStyle(AppTheme.muted)
+                }
+                if model.config != nil {
+                    if model.revokedDevice {
+                        NativeMatrixNotice(symbol: "exclamationmark.shield", title: "Прежнее устройство отозвано", detail: "Неотправленные сообщения останутся в старом хранилище и не будут отправлены повторно.", tint: AppTheme.warningInk)
+                        Button {
+                            Task { await model.replaceRevokedDevice() }
+                        } label: { Text("Войти на новом устройстве") }
+                        .buttonStyle(LiquidGlassProminentButtonStyle())
+                        .disabled(model.busy)
+                    } else {
+                        Button {
+                            Task { await model.connect() }
+                        } label: {
+                            if model.busy { ProgressView().tint(AppTheme.onAction) }
+                            else { Label("Открыть переписку", systemImage: "lock.open") }
                         }
+                        .buttonStyle(LiquidGlassProminentButtonStyle())
+                        .disabled(model.busy)
+                    }
+                } else if model.error == nil {
+                    ProgressView("Проверяем настройки переписки")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                } else {
+                    Button("Повторить проверку настроек") { Task { await model.loadConfiguration() } }
+                        .buttonStyle(LiquidGlassSecondaryButtonStyle())
+                }
+                if let error = model.error {
+                    NativeMatrixNotice(symbol: "exclamationmark.circle", title: "Не удалось открыть переписку", detail: error, tint: AppTheme.dangerInk)
+                }
+                NativeMatrixNotice(symbol: "key", title: "Перенос истории", detail: "Если восстановление было настроено, для доступа к истории на другом устройстве нужен отдельный ключ восстановления.", tint: AppTheme.infoInk)
+            }
+            .foregroundStyle(AppTheme.text)
+            .padding(24)
+            .frame(maxWidth: 480)
+            .frame(maxWidth: .infinity)
+        }
+        .background(AppTheme.background.ignoresSafeArea())
+        .navigationTitle("Безопасность")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func conversation(id: UUID, title: String) -> some View {
+        let opened = model.openedChatID == id
+        return VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: opened ? "lock.fill" : "lock")
+                    .foregroundStyle(AppTheme.infoInk)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(opened ? "Защищённая история открыта" : model.error == nil ? "Проверяем комнату и ключи" : "История пока недоступна")
+                        .font(.subheadline.weight(.semibold))
+                    Text("Отправка проверяет ключи и состав участников. Подтверждение устройств доступно в меню.")
+                        .font(.caption).foregroundStyle(AppTheme.muted)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(14)
+            .background(AppTheme.surface)
+            .overlay(alignment: .bottom) { Divider().overlay(AppTheme.border) }
+
+            if let error = model.error {
+                NativeMatrixNotice(symbol: "exclamationmark.circle", title: "Переписка требует внимания", detail: error, tint: AppTheme.dangerInk)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 10)
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 12) {
+                    if opened {
+                        Button("Загрузить более ранние сообщения") { Task { await model.loadEarlier() } }
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.muted)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                        if model.messages.isEmpty {
+                            VStack(spacing: 12) {
+                                Image(systemName: "text.bubble").font(.largeTitle).foregroundStyle(AppTheme.muted).accessibilityHidden(true)
+                                Text("История пуста").font(.headline)
+                                Text("Напишите первое сообщение.").font(.subheadline).foregroundStyle(AppTheme.muted)
+                            }.frame(maxWidth: .infinity).padding(.vertical, 36)
+                        }
+                        ForEach(model.messages) { message in
+                            messageBubble(message)
+                        }
+                    } else if model.error == nil {
+                        ProgressView("Открываем историю")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 40)
+                    } else {
+                        Button("Проверить комнату снова") { Task { await model.open(chatID: id) } }
+                            .buttonStyle(LiquidGlassSecondaryButtonStyle())
                     }
                 }.padding(16)
             }
-            Divider()
-            if model.selected == id, model.editing != nil {
-                HStack { Text("Редактирование сообщения"); Spacer(); Button("Отменить") { model.editing = nil; model.text = "" } }
-                    .font(.footnote).padding(.horizontal, 16)
-            }
-            if model.selected == id {
-            HStack(alignment: .bottom) {
-                if model.editing == nil { Button { choosingAttachment = true } label: {
-                    Image(systemName: "paperclip").accessibilityLabel("Прикрепить изображение или аудио")
-                }.disabled(model.busy) }
-                TextField("Сообщение", text: $model.text, axis: .vertical).lineLimit(1...5)
-                Button(model.editing == nil ? "Отправить" : "Сохранить") { Task { await model.send() } }.disabled(model.busy || model.text.isEmpty)
-            }.padding(16)
-            HStack {
-                Button("Подтвердить устройство") { Task { await model.requestDeviceVerification() } }
-                Spacer()
-                Button("Проверить собеседника") { Task { await model.requestDeviceVerification(peer: true) } }
-            }.font(.footnote).padding(.horizontal, 16)
-            DisclosureGroup("Ключи и восстановление") { NativeMatrixRecoveryView(model: model) }
-.font(.footnote).padding(.horizontal, 16).padding(.bottom, 12)
+            .defaultScrollAnchor(.bottom)
+            if opened {
+                Divider().overlay(AppTheme.border)
+                if model.editing != nil {
+                    HStack {
+                        Text("Редактирование сообщения")
+                            .font(.footnote.weight(.medium))
+                        Spacer(minLength: 8)
+                        Button("Отменить") { model.editing = nil; model.text = "" }
+                            .frame(minHeight: 44)
+                    }.padding(.horizontal, 16)
+                }
+                HStack(alignment: .bottom, spacing: 8) {
+                    if model.editing == nil {
+                        Button { choosingAttachment = true } label: {
+                            Image(systemName: "paperclip")
+                                .font(.title3.weight(.medium))
+                                .frame(width: 44, height: 44)
+                                .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 12))
+                        }
+                        .accessibilityLabel("Прикрепить изображение или аудио")
+                        .disabled(model.busy)
+                    }
+                    TextField("Сообщение", text: $model.text, axis: .vertical)
+                        .lineLimit(1...5)
+                        .padding(12)
+                        .frame(minHeight: 44)
+                        .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 12))
+                        .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(AppTheme.border, lineWidth: 1) }
+                    Button { Task { await model.send() } } label: {
+                        Image(systemName: model.editing == nil ? "arrow.up" : "checkmark")
+                            .font(.headline)
+                            .foregroundStyle(AppTheme.onAction)
+                            .frame(width: 44, height: 44)
+                            .background(AppTheme.primary, in: RoundedRectangle(cornerRadius: 12))
+                    }
+                    .accessibilityLabel(model.editing == nil ? "Отправить сообщение" : "Сохранить сообщение")
+                    .disabled(model.busy || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .opacity(model.busy || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.55 : 1)
+                }.padding(.horizontal, 12).padding(.vertical, 10)
             }
         }
+        .foregroundStyle(AppTheme.text)
+        .background(AppTheme.background.ignoresSafeArea())
         .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    Button("Подтвердить устройство", systemImage: "iphone.and.arrow.forward") { Task { await model.requestDeviceVerification() } }
+                    Button("Проверить собеседника", systemImage: "person.badge.shield.checkmark") { Task { await model.requestDeviceVerification(peer: true) } }.disabled(!opened)
+                    Button("Ключи и восстановление", systemImage: "key") { model.showRecoverySettings = true }
+                } label: { Label("Безопасность переписки", systemImage: "lock.shield") }
+            }
+        }
+        .confirmationDialog("Удалить сообщение?", isPresented: $confirmingDeletion, titleVisibility: .visible) {
+            Button("Удалить сообщение", role: .destructive) {
+                if let message = deletionTarget { Task { await model.redact(message) } }
+                deletionTarget = nil
+            }
+            Button("Отменить", role: .cancel) { deletionTarget = nil }
+        } message: { Text("Сообщение будет удалено из защищённой переписки.") }
         .fileImporter(isPresented: $choosingAttachment, allowedContentTypes: [.jpeg, .png, .webP, .audio]) { result in
             switch result {
             case .success(let url): Task { await model.sendAttachment(url: url) }
@@ -694,29 +819,129 @@ struct MatrixChatEntryView: View {
         }
         .task(id: id) { await model.open(chatID: id) }
     }
+
+    private func messageBubble(_ message: NativeMatrixMessage) -> some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            if message.own { Spacer(minLength: 28) }
+            VStack(alignment: .leading, spacing: 7) {
+                if !message.own {
+                    Text(message.sender).font(.caption).foregroundStyle(AppTheme.messageMetadata)
+                        .lineLimit(2)
+                }
+                Text(message.body).font(.body).textSelection(.enabled)
+                if message.attachment != nil { NativeMatrixAttachmentView(model: model, message: message) }
+                HStack(spacing: 6) {
+                    if let warning = message.warning {
+                        Label(warning, systemImage: message.canRetry ? "exclamationmark.circle" : warning == "Отправлено" ? "checkmark" : warning == "Ожидает отправки" ? "clock" : "shield.lefthalf.filled")
+                            .font(.caption2)
+                            .foregroundStyle(message.canRetry ? AppTheme.dangerInk : warning == "Отправлено" ? AppTheme.successInk : warning == "Ожидает отправки" ? AppTheme.messageMetadata : AppTheme.warningInk)
+                    }
+                    Text(message.date, style: .time).font(.caption2.monospacedDigit()).foregroundStyle(AppTheme.messageMetadata)
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(12)
+            .background(message.own ? AppTheme.outgoing : AppTheme.incoming, in: RoundedRectangle(cornerRadius: 16))
+            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(AppTheme.border, lineWidth: 0.5) }
+            .contextMenu {
+                if message.own {
+                    if message.editable { Button("Изменить", systemImage: "pencil") { model.editing = message.eventID; model.text = message.body } }
+                    if message.canRetry { Button("Повторить отправку", systemImage: "arrow.clockwise") { Task { await model.retry(message) } } }
+                    Button("Удалить", role: .destructive) { deletionTarget = message; confirmingDeletion = true }
+                }
+            }
+            if !message.own { Spacer(minLength: 28) }
+        }
+    }
 }
 
+private struct NativeMatrixNotice: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    let tint: Color
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.title3.weight(.medium))
+                .foregroundStyle(tint)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(tint)
+                Text(detail).font(.footnote).foregroundStyle(AppTheme.muted)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(14)
+        .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(AppTheme.border, lineWidth: 0.5) }
+        .accessibilityElement(children: .combine)
+    }
+}
 
 @MainActor
 private struct NativeMatrixRecoveryView: View {
     @ObservedObject var model: NativeMatrixWorkspaceModel
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Ключи и восстановление").font(.title2)
-            Button("Настроить восстановление") { Task { await model.setupRecovery() } }.disabled(model.busy)
-            if let key = model.generatedRecoveryKey {
-                Text("Сохраните ключ вне приложения. Он даёт доступ к истории сообщений")
-                Text(key).font(.body.monospaced()).textSelection(.enabled)
-                Button("Ключ сохранён") { model.generatedRecoveryKey = nil }
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    NativeMatrixNotice(symbol: "key", title: "Ключи и восстановление", detail: "Используйте существующий ключ, если восстановление уже настроено. Новый ключ не заменяет ключи другого устройства.", tint: AppTheme.infoInk)
+                    Button("Настроить восстановление впервые") { Task { await model.setupRecovery() } }
+                        .buttonStyle(LiquidGlassSecondaryButtonStyle())
+                        .disabled(model.busy || model.generatedRecoveryKey != nil)
+                    if let key = model.generatedRecoveryKey {
+                        VStack(alignment: .leading, spacing: 12) {
+                            NativeMatrixNotice(symbol: "exclamationmark.shield", title: "Сохраните секретный ключ", detail: "Храните его в менеджере паролей или офлайн. Не отправляйте в чат и не показывайте другим людям.", tint: AppTheme.warningInk)
+                            Text(key)
+                                .font(.body.monospaced())
+                                .textSelection(.enabled)
+                                .padding(14)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 12))
+                                .accessibilityLabel("Секретный ключ восстановления: \(key)")
+                            Button("Я сохранил ключ — скрыть") { model.generatedRecoveryKey = nil }
+                                .buttonStyle(LiquidGlassProminentButtonStyle())
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Есть ключ восстановления?").font(.headline)
+                        SecureField("Введите существующий ключ", text: $model.recoveryKey)
+                            .textContentType(nil).textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .padding(14)
+                            .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 12))
+                            .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(AppTheme.border, lineWidth: 1) }
+                            .disabled(model.busy || model.generatedRecoveryKey != nil)
+                        Button("Восстановить ключи") { Task { await model.recover() } }
+                            .buttonStyle(LiquidGlassProminentButtonStyle())
+                            .disabled(model.busy || model.recoveryKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || model.generatedRecoveryKey != nil)
+                    }
+                    if model.busy { ProgressView("Работаем с ключами") }
+                    if let notice = model.recoveryNotice {
+                        NativeMatrixNotice(symbol: "checkmark.circle", title: "Восстановление завершено", detail: notice, tint: AppTheme.successInk)
+                    }
+                    if let error = model.error {
+                        NativeMatrixNotice(symbol: "exclamationmark.circle", title: "Проверьте настройки ключей", detail: error, tint: AppTheme.dangerInk)
+                    }
+                }
+                .padding(20)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
             }
-            SecureField("Ключ восстановления", text: $model.recoveryKey)
-                .textContentType(nil).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button("Восстановить ключи") { Task { await model.recover() } }.disabled(model.busy)
-            if let error = model.error { Text(error).font(.footnote).foregroundStyle(.red) }
-        }.padding(24)
+            .foregroundStyle(AppTheme.text)
+            .background(AppTheme.background.ignoresSafeArea())
+            .navigationTitle("Восстановление")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Готово") { dismiss() }.disabled(model.generatedRecoveryKey != nil || model.busy)
+                }
+            }
+        }
+        .interactiveDismissDisabled(model.generatedRecoveryKey != nil || model.busy)
     }
 }
-
 
 @MainActor
 private struct NativeMatrixAttachmentView: View {
