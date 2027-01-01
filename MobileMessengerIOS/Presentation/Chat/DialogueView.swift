@@ -74,7 +74,8 @@ struct LegacyDialogueView: View {
                                 ForEach(viewModel.messages, id: \.localID) { message in
                                     MessageBubbleView(message: message, isGroup: chat.isGroup)
                                         .contextMenu {
-                                            if message.isOutgoing && message.deletedAt == nil {
+                                            if message.isOutgoing && message.deletedAt == nil &&
+                                                message.status != .sending && message.status != .failed {
                                                 if message.kind == .text {
                                                     Button("Изменить") {
                                                         editDraft = message.text
@@ -89,7 +90,7 @@ struct LegacyDialogueView: View {
                                         }
                                         .id(message.localID)
                                         .onAppear {
-                                            if message == viewModel.messages.last {
+                                            if message == viewModel.messages.last(where: { !$0.isOutgoing }) {
                                                 viewModel.markAsRead(messageID: message.id.messageID)
                                             }
                                         }
@@ -131,6 +132,11 @@ struct LegacyDialogueView: View {
                             using: proxy
                         )
                     }
+                    .onChange(of: viewModel.isNetworkReachable) { _, reachable in
+                        if reachable, isNearBottom, let last = viewModel.messages.last(where: { !$0.isOutgoing }) {
+                            viewModel.markAsRead(messageID: last.id.messageID)
+                        }
+                    }
                     .onChange(of: viewModel.isLoadingOlderHistory) { wasLoading, isLoading in
                         guard wasLoading, !isLoading, let anchorID = olderHistoryAnchorID else { return }
                         olderHistoryAnchorID = nil
@@ -164,7 +170,7 @@ struct LegacyDialogueView: View {
             messageInput
         }
         .overlay(alignment: .top) {
-            if case .error = viewModel.banner, let banner = viewModel.banner {
+            if let banner = viewModel.banner {
                 bannerView(for: banner)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
@@ -224,6 +230,16 @@ struct LegacyDialogueView: View {
                     Text("Можно изменить только своё текстовое сообщение.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                    if editDraft.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count > 4_000 {
+                        Text("Максимальная длина сообщения — 4000 символов")
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
+                    if let message = viewModel.editError {
+                        Text(message)
+                            .font(.footnote)
+                            .foregroundStyle(.red)
+                    }
 
                     Spacer()
                 }
@@ -235,19 +251,23 @@ struct LegacyDialogueView: View {
                         Button("Отмена") {
                             viewModel.cancelEditing()
                         }
+                        .disabled(viewModel.isSavingEdit)
                     }
 
                     ToolbarItem(placement: .confirmationAction) {
                         Button("Сохранить") {
                             viewModel.saveEdit(text: editDraft)
                         }
-                        .disabled(editDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(viewModel.isSavingEdit ||
+                                  editDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                  editDraft.trimmingCharacters(in: .whitespacesAndNewlines).utf16.count > 4_000)
                     }
                 }
                 .onAppear {
                     editDraft = message.text
                 }
             }
+            .interactiveDismissDisabled(viewModel.isSavingEdit)
         }
         .alert("Удалить сообщение?", isPresented: Binding(
             get: { pendingDeleteMessage != nil },
@@ -274,94 +294,106 @@ struct LegacyDialogueView: View {
     @MainActor
     private var messageInput: some View {
         let isSendingMedia = viewModel.isSendingMedia
+        let isBusy = isSendingMedia || viewModel.isSubmittingDraft || selectedPhotoItem != nil ||
+            voiceRecorder.isRequestingPermission
+        let hasAttachment = preparedImage != nil || viewModel.audioDraft != nil
         let hasText = !viewModel.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let useHighContrast = isHighContrastDarkActive
         let mediaInnerDarkness = useHighContrast ? 0.10 : 0.03
         let inputInnerDarkness = useHighContrast ? 0.10 : 0.06
         let toolbarBackground = toolbarBackgroundColor
-        return HStack(alignment: .bottom, spacing: 10) {
-            PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                ZStack {
-                    if isSendingMedia {
-                        ProgressView()
-                            .progressViewStyle(.circular)
-                    } else {
-                        Image(systemName: "photo.on.rectangle.angled")
-                            .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(AppTheme.primary.opacity(0.9))
+        return VStack(alignment: .leading, spacing: 8) {
+            if let preparedImage {
+                HStack(spacing: 12) {
+                    Image(uiImage: preparedImage)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 52, height: 52)
+                        .clipShape(RoundedRectangle(cornerRadius: 8))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Фото")
+                            .font(.subheadline.weight(.semibold))
+                        Text("Добавьте подпись или отправьте без текста")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
+                    Spacer()
+                    Button {
+                        self.preparedImage = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .disabled(isBusy)
+                    .accessibilityLabel("Удалить фото из черновика")
                 }
-                .frame(width: 42, height: 42)
-                .liquidGlassCircle(
-                    tint: Color.white,
-                    secondaryTint: AppTheme.aqua,
-                    innerDarkness: mediaInnerDarkness
-                )
+            } else if viewModel.audioDraft != nil {
+                HStack(spacing: 12) {
+                    Image(systemName: "waveform")
+                        .accessibilityHidden(true)
+                    Text("Голосовое сообщение")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Button {
+                        viewModel.discardAudioDraft()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .disabled(isBusy)
+                    .accessibilityLabel("Удалить голосовую запись из черновика")
+                }
             }
-            .disabled(isSendingMedia || voiceRecorder.isRecording)
 
             HStack(alignment: .bottom, spacing: 10) {
-                if voiceRecorder.isRecording {
-                    Button(role: .destructive) {
-                        voiceRecorder.cancel()
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 17, weight: .semibold))
-                            .frame(width: 38, height: 38)
-                    }
-                    .accessibilityLabel("Отменить запись")
-
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(Color.red)
-                            .frame(width: 9, height: 9)
-                        Text(voiceRecorder.formattedDuration)
-                            .font(.system(.body, design: .monospaced).weight(.semibold))
-                        Text("Запись")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                        Spacer(minLength: 8)
-                    }
-
-                    Button {
-                        voiceRecorder.finish()
-                    } label: {
-                        Image(systemName: "paperplane.fill")
-                            .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .frame(width: 44, height: 44)
-                            .liquidGlassCircle(
-                                tint: AppTheme.primary,
-                                secondaryTint: AppTheme.aqua,
-                                innerDarkness: 0.54
-                            )
-                    }
-                    .accessibilityLabel("Отправить голосовое сообщение")
-                } else {
-                    ZStack(alignment: .topLeading) {
-                        if !hasText {
-                            Text("Сообщение")
-                                .foregroundStyle(.secondary)
-                                .padding(.top, 10)
-                                .padding(.leading, 6)
+                PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                    ZStack {
+                        if isSendingMedia || selectedPhotoItem != nil {
+                            ProgressView()
+                                .progressViewStyle(.circular)
+                        } else {
+                            Image(systemName: "photo.on.rectangle.angled")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(AppTheme.primary.opacity(0.9))
                         }
-                        TextEditor(text: $viewModel.inputText)
-                            .accessibilityLabel("Сообщение")
-                            .scrollContentBackground(.hidden)
-                            .frame(minHeight: 24, maxHeight: 108)
-                            .padding(.horizontal, 2)
-                            .onChange(of: viewModel.inputText) {
-                                viewModel.handleInputChanged(viewModel.inputText)
-                            }
-                            .onTapGesture {
-                                if let last = viewModel.messages.last {
-                                    viewModel.markAsRead(messageID: last.id.messageID)
-                                }
-                            }
                     }
+                    .frame(width: 42, height: 42)
+                    .liquidGlassCircle(
+                        tint: Color.white,
+                        secondaryTint: AppTheme.aqua,
+                        innerDarkness: mediaInnerDarkness
+                    )
+                }
+                .disabled(isBusy || voiceRecorder.isRecording || viewModel.audioDraft != nil)
+                .accessibilityLabel("Добавить фото")
 
-                    if hasText {
-                        Button(action: viewModel.sendMessage) {
+                HStack(alignment: .bottom, spacing: 10) {
+                    if voiceRecorder.isRecording {
+                        Button(role: .destructive) {
+                            voiceRecorder.cancel()
+                        } label: {
+                            Image(systemName: "trash")
+                                .font(.system(size: 17, weight: .semibold))
+                                .frame(width: 38, height: 38)
+                        }
+                        .accessibilityLabel("Отменить запись")
+
+                        HStack(spacing: 8) {
+                            Circle()
+                                .fill(Color.red)
+                                .frame(width: 9, height: 9)
+                            Text(voiceRecorder.formattedDuration)
+                                .font(.system(.body, design: .monospaced).weight(.semibold))
+                            Text("Запись")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Spacer(minLength: 8)
+                        }
+
+                        Button {
+                            voiceRecorder.finish()
+                        } label: {
                             Image(systemName: "paperplane.fill")
                                 .font(.system(size: 17, weight: .semibold))
                                 .foregroundStyle(.white)
@@ -372,41 +404,80 @@ struct LegacyDialogueView: View {
                                     innerDarkness: 0.54
                                 )
                         }
-                        .disabled(isSendingMedia)
-                        .opacity(isSendingMedia ? 0.55 : 1)
-                        .accessibilityLabel("Отправить сообщение")
+                        .accessibilityLabel("Отправить голосовое сообщение")
                     } else {
-                        Button {
-                            voiceRecorder.start(
-                                onFinish: { data in viewModel.sendAudio(data) },
-                                onError: { message in viewModel.banner = .error(message) }
-                            )
-                        } label: {
-                            Image(systemName: "mic.fill")
-                                .font(.system(size: 18, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .frame(width: 44, height: 44)
-                                .liquidGlassCircle(
-                                    tint: AppTheme.primary,
-                                    secondaryTint: AppTheme.aqua,
-                                    innerDarkness: 0.54
-                                )
+                        ZStack(alignment: .topLeading) {
+                            if !hasText {
+                                Text("Сообщение")
+                                    .foregroundStyle(.secondary)
+                                    .padding(.top, 10)
+                                    .padding(.leading, 6)
+                            }
+                            TextEditor(text: $viewModel.inputText)
+                                .accessibilityLabel(preparedImage == nil ? "Сообщение" : "Подпись к фото")
+                                .disabled(isBusy || viewModel.audioDraft != nil)
+                                .scrollContentBackground(.hidden)
+                                .frame(minHeight: 24, maxHeight: 108)
+                                .padding(.horizontal, 2)
+                                .onChange(of: viewModel.inputText) {
+                                    viewModel.handleInputChanged(viewModel.inputText)
+                                }
+                                .onTapGesture {
+                                    if let last = viewModel.messages.last(where: { !$0.isOutgoing }) {
+                                        viewModel.markAsRead(messageID: last.id.messageID)
+                                    }
+                                }
                         }
-                        .disabled(isSendingMedia)
-                        .opacity(isSendingMedia ? 0.55 : 1)
-                        .accessibilityLabel("Записать голосовое сообщение")
+
+                        if hasText || hasAttachment {
+                            Button(action: sendDraft) {
+                                Image(systemName: "paperplane.fill")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 44, height: 44)
+                                    .liquidGlassCircle(
+                                        tint: AppTheme.primary,
+                                        secondaryTint: AppTheme.aqua,
+                                        innerDarkness: 0.54
+                                    )
+                            }
+                            .disabled(isBusy)
+                            .opacity(isBusy ? 0.55 : 1)
+                            .accessibilityLabel(preparedImage != nil ? "Отправить фото" :
+                                                viewModel.audioDraft != nil ? "Повторить отправку голосового сообщения" : "Отправить сообщение")
+                        } else {
+                            Button {
+                                voiceRecorder.start(
+                                    onFinish: { data in viewModel.sendAudio(data) },
+                                    onError: { message in viewModel.banner = .error(message) }
+                                )
+                            } label: {
+                                Image(systemName: "mic.fill")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(.white)
+                                    .frame(width: 44, height: 44)
+                                    .liquidGlassCircle(
+                                        tint: AppTheme.primary,
+                                        secondaryTint: AppTheme.aqua,
+                                        innerDarkness: 0.54
+                                    )
+                            }
+                            .disabled(isBusy)
+                            .opacity(isBusy ? 0.55 : 1)
+                            .accessibilityLabel("Записать голосовое сообщение")
+                        }
                     }
                 }
+                .padding(.leading, 14)
+                .padding(.trailing, 8)
+                .padding(.vertical, 8)
+                .liquidGlassCard(
+                    cornerRadius: 16,
+                    tint: .white,
+                    secondaryTint: AppTheme.aqua,
+                    innerDarkness: inputInnerDarkness
+                )
             }
-            .padding(.leading, 14)
-            .padding(.trailing, 8)
-            .padding(.vertical, 8)
-            .liquidGlassCard(
-                cornerRadius: 16,
-                tint: .white,
-                secondaryTint: AppTheme.aqua,
-                innerDarkness: inputInnerDarkness
-            )
         }
         .padding(.horizontal, 12)
         .padding(.top, 10)
@@ -423,9 +494,15 @@ struct LegacyDialogueView: View {
     }
 
     private func sendDraft() {
+        guard selectedPhotoItem == nil, !voiceRecorder.isRequestingPermission else { return }
         if let preparedImage {
-            self.preparedImage = nil
-            viewModel.sendImage(preparedImage)
+            Task {
+                if await viewModel.sendImage(preparedImage) {
+                    self.preparedImage = nil
+                }
+            }
+        } else if viewModel.audioDraft != nil {
+            viewModel.retryAudioDraft()
         } else {
             viewModel.sendMessage()
         }
@@ -435,29 +512,42 @@ struct LegacyDialogueView: View {
     private func bannerView(for banner: ChatViewModel.Banner) -> some View {
         switch banner {
         case .error(let message):
-            HStack {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(Color(uiColor: .systemRed))
-                Text(message)
-                    .font(.footnote)
-                    .foregroundStyle(.primary)
-                Spacer()
-                Button("Повторить") {
-                    viewModel.retryFailedMessages()
-                    self.viewModel.banner = nil
+            errorBanner(message, actionTitle: "Закрыть", action: viewModel.dismissBanner)
+        case .historyError:
+            errorBanner("Не удалось загрузить чат", actionTitle: "Повторить", action: viewModel.retryHistory)
+        case .olderHistoryError:
+            errorBanner("Не удалось загрузить предыдущие сообщения", actionTitle: "Повторить") {
+                if let first = viewModel.messages.first {
+                    loadOlderMessages(preserving: first.localID)
                 }
-                .foregroundStyle(AppTheme.aqua)
             }
-            .padding()
-            .liquidGlassCard(
-                cornerRadius: 18,
-                tint: AppTheme.coral,
-                secondaryTint: .white,
-                innerDarkness: 0.42
-            )
+        case .deliveryError:
+            errorBanner("Не удалось отправить сообщение", actionTitle: "Повторить",
+                        isActionDisabled: viewModel.isRetryingDelivery, action: viewModel.retryFailedMessages)
         case .offline:
             EmptyView()
         }
+    }
+
+    private func errorBanner(_ message: String, actionTitle: String, isActionDisabled: Bool = false, action: @escaping () -> Void) -> some View {
+        HStack {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .foregroundStyle(Color(uiColor: .systemRed))
+            Text(message)
+                .font(.footnote)
+                .foregroundStyle(.primary)
+            Spacer()
+            Button(actionTitle, action: action)
+                .disabled(isActionDisabled)
+                .foregroundStyle(AppTheme.aqua)
+        }
+        .padding()
+        .liquidGlassCard(
+            cornerRadius: 18,
+            tint: AppTheme.coral,
+            secondaryTint: .white,
+            innerDarkness: 0.42
+        )
     }
 
     private func scrollToBottom(using proxy: ScrollViewProxy, animated: Bool) {
@@ -916,6 +1006,7 @@ private struct ChatBottomOffsetPreferenceKey: PreferenceKey {
 @MainActor
 private final class VoiceMessageRecorder: NSObject, ObservableObject {
     @Published private(set) var isRecording = false
+    @Published private(set) var isRequestingPermission = false
     @Published private(set) var duration: TimeInterval = 0
 
     private let maximumDuration: TimeInterval = 120
@@ -923,6 +1014,7 @@ private final class VoiceMessageRecorder: NSObject, ObservableObject {
     private var timer: Timer?
     private var completion: ((Data) -> Void)?
     private var errorHandler: ((String) -> Void)?
+    private var permissionRequestID: UUID?
 
     var formattedDuration: String {
         Self.format(duration)
@@ -932,7 +1024,7 @@ private final class VoiceMessageRecorder: NSObject, ObservableObject {
         onFinish: @escaping (Data) -> Void,
         onError: @escaping (String) -> Void
     ) {
-        guard !isRecording else { return }
+        guard !isRecording, !isRequestingPermission else { return }
         completion = onFinish
         errorHandler = onError
 
@@ -943,9 +1035,14 @@ private final class VoiceMessageRecorder: NSObject, ObservableObject {
         case .denied:
             fail("Разрешите доступ к микрофону в настройках iPhone")
         case .undetermined:
+            let requestID = UUID()
+            permissionRequestID = requestID
+            isRequestingPermission = true
             session.requestRecordPermission { [weak self] granted in
                 Task { @MainActor in
-                    guard let self else { return }
+                    guard let self, self.permissionRequestID == requestID else { return }
+                    self.permissionRequestID = nil
+                    self.isRequestingPermission = false
                     if granted {
                         self.beginRecording()
                     } else {
@@ -988,6 +1085,8 @@ private final class VoiceMessageRecorder: NSObject, ObservableObject {
     }
 
     func cancel() {
+        permissionRequestID = nil
+        isRequestingPermission = false
         guard recorder != nil || isRecording else {
             resetCallbacks()
             return
@@ -1007,6 +1106,8 @@ private final class VoiceMessageRecorder: NSObject, ObservableObject {
     }
 
     private func beginRecording() {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("voice-\(UUID().uuidString).m4a")
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(
@@ -1016,8 +1117,6 @@ private final class VoiceMessageRecorder: NSObject, ObservableObject {
             )
             try session.setActive(true)
 
-            let url = FileManager.default.temporaryDirectory
-                .appendingPathComponent("voice-\(UUID().uuidString).m4a")
             let settings: [String: Any] = [
                 AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
                 AVSampleRateKey: 24_000,
@@ -1044,8 +1143,12 @@ private final class VoiceMessageRecorder: NSObject, ObservableObject {
                 }
             }
         } catch {
+            // cancel() clears callbacks; report the failure before clearing them.
+            let callback = errorHandler
             cancel()
-            fail("Не удалось начать запись. Проверьте микрофон и повторите попытку")
+            try? FileManager.default.removeItem(at: url)
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            callback?("Не удалось начать запись. Проверьте микрофон и повторите попытку")
         }
     }
 

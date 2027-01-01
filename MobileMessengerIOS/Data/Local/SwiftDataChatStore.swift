@@ -83,7 +83,8 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
         try requireActive()
         guard !messages.isEmpty else { return }
 
-        var record = chats[chatID] ?? Self.makeRecord(
+        let previous = chats[chatID]
+        var record = previous ?? Self.makeRecord(
             chatID: chatID,
             title: "Диалог",
             lastActivity: messages[0].createdAt
@@ -92,7 +93,7 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
         chats[chatID] = record
 
         if requiresImmediatePersistence {
-            try persistImmediately()
+            try persistOutboxMutation(for: chatID, previous: previous)
         } else {
             schedulePersistence()
         }
@@ -104,13 +105,14 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
 
     public func append(message: Message, for chatID: UUID) async throws {
         try requireActive()
-        let matchingMessageWasPending = chats[chatID]?.messages.contains(where: {
+        let previous = chats[chatID]
+        let matchingMessageWasPending = previous?.messages.contains(where: {
             ($0.id == message.id || $0.localID == message.localID) &&
             Self.isPending($0.status)
         }) ?? false
         try merge(message: message, into: chatID)
         if Self.isPending(message.status) || matchingMessageWasPending {
-            try persistImmediately()
+            try persistOutboxMutation(for: chatID, previous: previous)
         } else {
             schedulePersistence()
         }
@@ -129,9 +131,10 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
               }) else {
             return
         }
+        let previous = record
         record.replace(localID: localID, with: message)
         chats[chatID] = record
-        try persistImmediately()
+        try persistOutboxMutation(for: chatID, previous: previous)
         broadcastChats()
         messageStreams[chatID]?.values.forEach { $0.yield(message) }
     }
@@ -197,13 +200,14 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
         try requireActive()
         guard var record = chats[chatID] else { return }
         guard let index = record.messages.firstIndex(where: { $0.id.messageID == messageID }) else { return }
+        let previous = record
         let wasPending = Self.isPending(record.messages[index].status)
         let updated = record.messages[index].updatingStatus(status)
         record.messages[index] = updated
         record.refreshDerivedFields(messagesAreSorted: true)
         chats[chatID] = record
         if wasPending || Self.isPending(status) {
-            try persistImmediately()
+            try persistOutboxMutation(for: chatID, previous: previous)
         } else {
             schedulePersistence()
         }
@@ -215,18 +219,42 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
         try requireActive()
         guard var record = chats[chatID] else { return }
         guard let index = record.messages.firstIndex(where: { $0.localID == localID }) else { return }
+        let previous = record
         let wasPending = Self.isPending(record.messages[index].status)
         let updated = record.messages[index].updatingStatus(status)
         record.messages[index] = updated
         record.refreshDerivedFields(messagesAreSorted: true)
         chats[chatID] = record
         if wasPending || Self.isPending(status) {
-            try persistImmediately()
+            try persistOutboxMutation(for: chatID, previous: previous)
         } else {
             schedulePersistence()
         }
         broadcastChats()
         messageStreams[chatID]?.values.forEach { $0.yield(updated) }
+    }
+
+    public func markIncomingRead(through messageID: UUID, in chatID: UUID) async throws {
+        try requireActive()
+        guard var record = chats[chatID],
+              let target = record.messages.first(where: { $0.id.messageID == messageID }),
+              !target.isOutgoing else { return }
+        var updated: [Message] = []
+        for index in record.messages.indices {
+            let message = record.messages[index]
+            guard !message.isOutgoing, message.createdAt <= target.createdAt, message.status != .read else { continue }
+            let read = message.updatingStatus(.read)
+            record.messages[index] = read
+            updated.append(read)
+        }
+        guard !updated.isEmpty else { return }
+        record.refreshDerivedFields(messagesAreSorted: true)
+        chats[chatID] = record
+        schedulePersistence()
+        broadcastChats()
+        updated.forEach { message in
+            messageStreams[chatID]?.values.forEach { $0.yield(message) }
+        }
     }
 
     public func pendingMessages(in chatID: UUID) async throws -> [Message] {
@@ -340,6 +368,20 @@ public actor SwiftDataChatStore: @preconcurrency ChatLocalStore {
         let payload = PersistedState(chats: Array(chats.values))
         let data = try encoder.encode(payload)
         try data.write(to: storageURL, options: [.atomic, .completeFileProtection])
+    }
+
+    /// A thrown atomic file write must not leave an unseen in-memory pending
+    /// message for the background retry loop. Otherwise the composer retains a
+    /// draft while the rejected submission may later be sent as a duplicate.
+    private func persistOutboxMutation(for chatID: UUID, previous: ChatRecord?) throws {
+        do {
+            try persistImmediately()
+        } catch {
+            chats[chatID] = previous
+            // Preserve earlier non-outbox changes whose debounce was cancelled.
+            schedulePersistence()
+            throw error
+        }
     }
 
     private func persistImmediately() throws {
