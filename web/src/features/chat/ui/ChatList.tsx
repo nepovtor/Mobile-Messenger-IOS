@@ -6,11 +6,13 @@ export function ChatList({
   chats,
   selectedChatId,
   isLoading,
+  emptyMessage = "Нет чатов",
   onSelect,
 }: {
   chats: ChatSummary[];
   selectedChatId: string | null;
   isLoading: boolean;
+  emptyMessage?: string;
   onSelect: (chatId: string) => void;
 }) {
   if (isLoading && chats.length === 0) {
@@ -26,8 +28,8 @@ export function ChatList({
   if (chats.length === 0) {
     return (
       <div className="px-2 py-2">
-        <div className="rounded-[18px] border border-dashed border-white/8 bg-white/[0.03] px-4 py-8 text-center text-sm text-slate-400">
-          Нет чатов
+        <div className="rounded-[18px] border border-dashed border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-8 text-center text-sm text-[var(--bf-muted)]">
+          {emptyMessage}
         </div>
       </div>
     );

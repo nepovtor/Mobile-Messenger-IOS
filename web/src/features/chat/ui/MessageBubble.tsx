@@ -163,19 +163,19 @@ export function MessageBubble({
     >
       <div className="relative min-w-0 max-w-[92%] sm:max-w-[78%]">
         {showAuthor && !isOwn ? (
-          <p className="mb-1 px-1 text-xs font-medium text-blue-200">
+          <p className="mb-1 px-1 text-xs font-medium text-[var(--bf-info)]">
             {message.authorName}
           </p>
         ) : null}
 
         <div
           className={clsx(
-            "rounded-[18px] border px-3.5 py-2.5 sm:px-4",
+            "rounded-2xl border px-3.5 py-2.5 sm:px-4",
             message.status === "failed"
-              ? "border-rose-400/45 bg-[#302128] text-rose-50"
+              ? "border-[var(--bf-danger)] bg-[var(--bf-danger-bg)] text-[var(--bf-danger)]"
               : isOwn
-                ? "rounded-br-md border-[#3b5870] bg-[var(--app-bubble-own)] text-white"
-                : "rounded-bl-md border-[#344150] bg-[var(--app-bubble-incoming)] text-white",
+                ? "rounded-br-md border-[var(--bf-border)] bg-[var(--app-bubble-own)] text-[var(--bf-text)]"
+                : "rounded-bl-md border-[var(--bf-border)] bg-[var(--app-bubble-incoming)] text-[var(--bf-text)]",
             message.status === "sending" && "opacity-90",
           )}
         >
@@ -184,7 +184,7 @@ export function MessageBubble({
               <textarea
                 aria-label="Изменить текст сообщения"
                 ref={editInputRef}
-                className="min-h-22 w-full rounded-xl border border-[var(--app-border)] bg-[var(--app-control)] px-3 py-2 text-[15px] text-white focus:border-[var(--app-focus)]"
+                className="min-h-22 w-full rounded-xl border border-[var(--bf-control-border)] bg-[var(--app-control)] px-3 py-2 text-[15px] text-[var(--bf-text)] focus:border-[var(--app-focus)]"
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 maxLength={4000}
@@ -214,7 +214,7 @@ export function MessageBubble({
               {message.deletedAt || message.kind === "text" ? (
                 <p
                   className={clsx(
-                    "whitespace-pre-wrap [overflow-wrap:anywhere] text-[15px] leading-relaxed",
+                    "whitespace-pre-wrap [overflow-wrap:anywhere] text-base leading-relaxed",
                     message.deletedAt && "italic opacity-80",
                   )}
                 >
@@ -231,19 +231,19 @@ export function MessageBubble({
                       onError={() => setMediaFailed(true)}
                     />
                     {message.text ? (
-                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[15px] leading-relaxed">
+                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-base leading-relaxed">
                         {message.text}
                       </p>
                     ) : null}
                   </div>
                 ) : (
-                  <p className="text-sm leading-6 text-slate-300">
+                  <p className="text-sm leading-6 text-[var(--bf-text)]">
                     Изображение недоступно
                   </p>
                 )
               ) : message.mediaURL && !mediaFailed ? (
                 <div className="min-w-0 max-w-full space-y-2 sm:min-w-56">
-                  <div className="flex items-center gap-2 text-xs font-medium text-white/82">
+                  <div className="flex items-center gap-2 text-xs font-medium text-[var(--bf-text)]">
                     <Volume2 className="h-4 w-4" />
                     Голосовое сообщение
                   </div>
@@ -256,13 +256,13 @@ export function MessageBubble({
                     onError={() => setMediaFailed(true)}
                   />
                   {message.text ? (
-                    <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-[15px] leading-relaxed">
+                    <p className="whitespace-pre-wrap [overflow-wrap:anywhere] text-base leading-relaxed">
                       {message.text}
                     </p>
                   ) : null}
                 </div>
               ) : (
-                <p className="text-sm leading-6 text-slate-300">
+                <p className="text-sm leading-6 text-[var(--bf-text)]">
                   Голосовое сообщение недоступно
                 </p>
               )}
@@ -270,8 +270,8 @@ export function MessageBubble({
               <div
                 className={clsx(
                   "mt-1 flex flex-wrap items-center justify-end gap-1.5 text-xs tabular-nums",
-                  isOwn ? "text-white/85" : "text-slate-300",
-                  message.status === "failed" && "text-rose-100",
+                  "text-[var(--bf-muted)]",
+                  message.status === "failed" && "text-[var(--bf-danger)]",
                 )}
               >
                 {message.editedAt ? <span>изм.</span> : null}
@@ -283,7 +283,7 @@ export function MessageBubble({
                     title={statusMeta.label}
                     className={clsx(
                       "inline-flex items-center gap-1",
-                      message.status === "read" && "text-[#e7c49e]",
+                      message.status === "read" && "text-[var(--bf-focus)]",
                     )}
                   >
                     <StatusIcon aria-hidden="true" className="h-4 w-4" />
@@ -299,7 +299,7 @@ export function MessageBubble({
                     aria-label="Действия с сообщением"
                     aria-expanded={isMenuOpen}
                     aria-controls={isMenuOpen ? actionsId : undefined}
-                    className="-my-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-current transition-colors hover:bg-white/10 focus-visible:bg-white/10"
+                    className="-my-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-current transition-colors hover:bg-[var(--bf-raised)] focus-visible:bg-[var(--bf-raised)]"
                     onClick={() => setMenuOpen((value) => !value)}
                   >
                     <Ellipsis aria-hidden="true" className="h-5 w-5" />
@@ -319,7 +319,7 @@ export function MessageBubble({
           >
             <button
               type="button"
-              className="inline-flex items-center gap-1 min-h-11 rounded-lg px-3 text-xs text-rose-200 transition hover:bg-rose-500/10 hover:text-rose-100"
+              className="inline-flex items-center gap-1 min-h-11 rounded-lg px-3 text-xs text-[var(--bf-danger)] transition hover:bg-[var(--bf-danger-bg)] hover:text-[var(--bf-danger)]"
               onClick={onRetry}
             >
               <RotateCcw aria-hidden="true" className="h-4 w-4" />
@@ -329,7 +329,9 @@ export function MessageBubble({
         ) : null}
 
         {message.status === "failed" && message.error ? (
-          <p className="mt-1 px-1 text-[11px] text-rose-200">{message.error}</p>
+          <p className="mt-1 px-1 text-[11px] text-[var(--bf-danger)]">
+            {message.error}
+          </p>
         ) : null}
 
         {isMenuOpen && canManage ? (
@@ -342,7 +344,7 @@ export function MessageBubble({
             {onEditMessage ? (
               <button
                 type="button"
-                className="flex w-full items-center gap-2 min-h-11 rounded-lg px-3 py-2 text-left text-sm text-slate-100 transition hover:bg-white/6"
+                className="flex w-full items-center gap-2 min-h-11 rounded-lg px-3 py-2 text-left text-sm text-[var(--bf-text)] transition hover:bg-[var(--bf-hover)]"
                 onClick={() => {
                   setDraft(message.text ?? "");
                   setEditing(true);
@@ -356,7 +358,7 @@ export function MessageBubble({
             {onDeleteMessage ? (
               <button
                 type="button"
-                className="flex w-full items-center gap-2 min-h-11 rounded-lg px-3 py-2 text-left text-sm text-rose-100 transition hover:bg-rose-500/12"
+                className="flex w-full items-center gap-2 min-h-11 rounded-lg px-3 py-2 text-left text-sm text-[var(--bf-danger)] transition hover:bg-[var(--bf-danger-bg)]"
                 disabled={isDeleting}
                 onClick={() => void handleDelete()}
               >

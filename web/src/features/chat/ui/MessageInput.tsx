@@ -309,20 +309,20 @@ export function MessageInput({
 
   return (
     <form
-      className="messenger-input border-t border-white/8 bg-[#151a22] px-3 pt-3 sm:px-5"
+      className="messenger-input border-t border-[var(--bf-border)] bg-[var(--bf-sidebar)] px-3 pt-3 sm:px-5"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
-      <div className="flex min-h-[60px] items-end gap-2 rounded-2xl border border-white/10 bg-white/[0.045] px-2 py-2 focus-within:border-cyan-200/35">
+      <div className="bf-composer-content flex min-h-[60px] items-end gap-2 rounded-2xl border border-[var(--bf-control-border)] bg-[var(--bf-control)] px-2 py-2 focus-within:border-[var(--bf-focus)]">
         {isRecording ? (
           <div className="flex min-h-11 flex-1 items-center gap-3 px-2">
-            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-rose-400" />
-            <span className="font-mono text-sm text-rose-100">
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-[var(--bf-danger)]" />
+            <span className="font-mono text-sm text-[var(--bf-danger)]">
               {formatRecordingDuration(recordingSeconds)}
             </span>
-            <span className="text-xs text-slate-400">Идёт запись</span>
+            <span className="text-xs text-[var(--bf-muted)]">Идёт запись</span>
           </div>
         ) : (
           <textarea
@@ -330,7 +330,7 @@ export function MessageInput({
             rows={1}
             aria-label="Сообщение"
             value={value}
-            placeholder="Напишите сообщение…"
+            placeholder="Сообщение…"
             maxLength={4000}
             disabled={isUploadingVoice || isStartingRecording}
             onBlur={clearTyping}
@@ -359,7 +359,7 @@ export function MessageInput({
                 void submit();
               }
             }}
-            className="max-h-32 min-h-[44px] flex-1 resize-none bg-transparent px-3 py-2 text-[16px] leading-6 text-white outline-none placeholder:text-slate-500 disabled:opacity-60 sm:text-sm"
+            className="max-h-32 min-h-[44px] min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-[16px] leading-6 text-[var(--bf-text)] outline-none placeholder:text-[var(--bf-muted)] disabled:opacity-60 sm:text-sm"
           />
         )}
 
@@ -368,7 +368,7 @@ export function MessageInput({
             <button
               type="button"
               aria-label="Отменить запись"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-slate-300 transition hover:bg-white/8 hover:text-white active:scale-95"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--bf-text)] transition hover:bg-[var(--bf-hover)] hover:text-[var(--bf-text)] active:scale-95"
               onClick={() => finishRecorder(true)}
             >
               <X className="h-5 w-5" />
@@ -376,7 +376,7 @@ export function MessageInput({
             <button
               type="button"
               aria-label="Отправить голосовое сообщение"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-rose-400 text-white transition-colors hover:brightness-110 active:scale-95"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--bf-danger)] text-[var(--bf-danger-ink)] transition-colors hover:brightness-110 active:scale-95"
               onClick={() => finishRecorder(false)}
             >
               <Square className="h-4 w-4 fill-current" />
@@ -389,7 +389,7 @@ export function MessageInput({
                 type="button"
                 aria-label="Записать голосовое сообщение"
                 disabled={isSending || isUploadingVoice || isStartingRecording}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/7 text-cyan-100 transition hover:bg-white/12 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--bf-hover)] text-[var(--bf-info)] transition hover:bg-[var(--bf-raised)] active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
                 onClick={() => void startRecording()}
               >
                 {isUploadingVoice || isStartingRecording ? (
@@ -408,7 +408,7 @@ export function MessageInput({
                 isUploadingVoice ||
                 isStartingRecording
               }
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition-colors hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--bf-accent)] text-[var(--bf-accent-ink)] transition-colors hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <SendHorizonal className="h-4 w-4" />
             </button>

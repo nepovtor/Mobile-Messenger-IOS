@@ -3,12 +3,14 @@ import { NavLink } from "react-router-dom";
 
 export function WorkspaceSwitcher() {
   return (
-    <div className="grid grid-cols-2 gap-2 rounded-[26px] border border-white/10 bg-white/[0.05] p-1.5">
+    <div className="grid grid-cols-2 gap-2 rounded-[26px] border border-[var(--bf-border)] bg-[var(--bf-hover)] p-1.5">
       <NavLink
         to="/messenger"
         className={({ isActive }) =>
           `flex items-center justify-center gap-2 rounded-[20px] px-3 py-3 text-center text-sm font-medium transition ${
-            isActive ? "bg-white/[0.12] text-white" : "text-slate-400"
+            isActive
+              ? "bg-[var(--bf-raised)] text-[var(--bf-text)]"
+              : "text-[var(--bf-muted)]"
           }`
         }
       >
@@ -19,7 +21,9 @@ export function WorkspaceSwitcher() {
         to="/map"
         className={({ isActive }) =>
           `flex items-center justify-center gap-2 rounded-[20px] px-3 py-3 text-center text-sm font-medium transition ${
-            isActive ? "bg-white/[0.12] text-white" : "text-slate-400"
+            isActive
+              ? "bg-[var(--bf-raised)] text-[var(--bf-text)]"
+              : "text-[var(--bf-muted)]"
           }`
         }
       >

@@ -39,7 +39,7 @@ initializeSessionCoordinator();
 
 function RouteFallback() {
   return (
-    <div className="app-page app-page--workspace flex items-center justify-center px-4 text-slate-200">
+    <div className="app-page app-page--workspace flex items-center justify-center px-4 text-[var(--bf-text)]">
       <Card className="app-shell relative z-10 flex items-center gap-3 px-5 py-4">
         <Spinner />
         Загружаем экран…

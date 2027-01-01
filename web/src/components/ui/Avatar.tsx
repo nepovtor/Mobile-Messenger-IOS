@@ -28,9 +28,9 @@ export function Avatar({
     <div
       aria-hidden="true"
       className={clsx(
-        "inline-flex shrink-0 items-center justify-center rounded-full border border-white/8",
-        "bg-[#243548]",
-        "font-semibold text-blue-100",
+        "inline-flex shrink-0 items-center justify-center rounded-full border border-[var(--bf-border)]",
+        "bg-[var(--bf-avatar)]",
+        "font-semibold text-[var(--bf-info)]",
         sizeClasses[size],
         className,
       )}

@@ -21,6 +21,8 @@ type RequestOptions = RequestInit & {
   timeoutMs?: number;
   authMode?: "user" | "admin" | "none";
   skipAuthRefresh?: boolean;
+  /** Cold /auth/me probes treat a missing cookie as a normal signed-out state. */
+  notifyUnauthorized?: boolean;
 };
 
 type AuthScope = Exclude<RequestOptions["authMode"], "none" | undefined>;
@@ -90,6 +92,7 @@ export async function httpRequest<T>(
     timeoutMs = appConfig.requestTimeoutMs,
     authMode = "user",
     skipAuthRefresh = false,
+    notifyUnauthorized = true,
     headers,
     signal,
     ...requestInit
@@ -153,7 +156,11 @@ export async function httpRequest<T>(
           payload,
         });
       }
-      if (response.status === 401 && authMode !== "none") {
+      if (
+        response.status === 401 &&
+        authMode !== "none" &&
+        notifyUnauthorized
+      ) {
         unauthorizedHandlers[authMode]?.(error.message);
       }
       throw error;

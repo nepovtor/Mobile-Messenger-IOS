@@ -33,11 +33,11 @@ export function Button({
         variant === "primary" &&
           "border border-transparent bg-[var(--app-action)] text-[var(--app-action-text)] hover:bg-[var(--app-action-hover)]",
         variant === "secondary" &&
-          "border border-[var(--app-border)] bg-white/[0.06] text-white hover:border-white/18 hover:bg-white/[0.1]",
+          "border border-[var(--bf-control-border)] bg-[var(--bf-control)] text-[var(--bf-text)] hover:border-[var(--bf-accent)] hover:bg-[var(--bf-raised)]",
         variant === "ghost" &&
-          "text-slate-300 hover:bg-white/[0.06] hover:text-white",
+          "text-[var(--bf-text)] hover:bg-[var(--bf-hover)] hover:text-[var(--bf-text)]",
         variant === "danger" &&
-          "border border-rose-400/28 bg-rose-500/12 text-rose-50 hover:bg-rose-500/20",
+          "border border-[var(--bf-border)] bg-[var(--bf-danger-bg)] text-[var(--bf-danger)] hover:bg-[var(--bf-danger-hover)]",
         className,
       )}
       disabled={disabled || isLoading}

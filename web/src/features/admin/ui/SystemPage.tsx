@@ -178,8 +178,12 @@ function SectionCard({
     <Card className="p-5 sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h3 className="text-xl font-semibold text-white">{title}</h3>
-          <p className="mt-2 text-sm leading-6 text-slate-400">{description}</p>
+          <h3 className="text-xl font-semibold text-[var(--bf-text)]">
+            {title}
+          </h3>
+          <p className="mt-2 text-sm leading-6 text-[var(--bf-muted)]">
+            {description}
+          </p>
         </div>
         {action ? <div className="shrink-0">{action}</div> : null}
       </div>
@@ -202,23 +206,25 @@ function MetricCard({
   return (
     <Card className="p-4">
       <div className="flex items-center justify-between gap-3">
-        <p className="text-[11px] uppercase tracking-[0.2em] text-slate-400">
+        <p className="text-[11px] uppercase tracking-[0.2em] text-[var(--bf-muted)]">
           {label}
         </p>
         <Badge tone={tone} pulseDot={tone !== "neutral"}>
           {tone === "neutral" ? "Info" : tone === "success" ? "Live" : tone}
         </Badge>
       </div>
-      <p className="mt-3 text-2xl font-semibold text-white">{value}</p>
-      <p className="mt-2 text-sm leading-6 text-slate-400">{hint}</p>
+      <p className="mt-3 text-2xl font-semibold text-[var(--bf-text)]">
+        {value}
+      </p>
+      <p className="mt-2 text-sm leading-6 text-[var(--bf-muted)]">{hint}</p>
     </Card>
   );
 }
 
 function StatusRow({ label, value }: { label: string; value: boolean | null }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-      <span className="text-sm text-slate-300">{label}</span>
+    <div className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+      <span className="text-sm text-[var(--bf-text)]">{label}</span>
       <Badge tone={toneForBool(value)} pulseDot={value !== null}>
         {value === true ? "Ready" : value === false ? "Missing" : "Unknown"}
       </Badge>
@@ -228,9 +234,9 @@ function StatusRow({ label, value }: { label: string; value: boolean | null }) {
 
 function EmptyState({ title, message }: { title: string; message: string }) {
   return (
-    <div className="rounded-[24px] border border-dashed border-white/10 bg-white/[0.04] px-5 py-10 text-center">
-      <p className="text-base font-semibold text-white">{title}</p>
-      <p className="mt-2 text-sm leading-6 text-slate-400">{message}</p>
+    <div className="rounded-[24px] border border-dashed border-[var(--bf-border)] bg-[var(--bf-hover)] px-5 py-10 text-center">
+      <p className="text-base font-semibold text-[var(--bf-text)]">{title}</p>
+      <p className="mt-2 text-sm leading-6 text-[var(--bf-muted)]">{message}</p>
     </div>
   );
 }
@@ -293,7 +299,7 @@ function LogFeed({
             return (
               <details
                 key={`${entry.timestamp}-${entry.message}-${index}`}
-                className="rounded-[24px] border border-white/10 bg-slate-950/45 p-4"
+                className="rounded-[24px] border border-[var(--bf-border)] bg-[var(--bf-control)] p-4"
               >
                 <summary className="cursor-pointer list-none">
                   <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -304,15 +310,15 @@ function LogFeed({
                         >
                           {entry.level}
                         </Badge>
-                        <span className="text-sm font-medium text-white">
+                        <span className="text-sm font-medium text-[var(--bf-text)]">
                           {method && url ? `${method} ${url}` : entry.message}
                         </span>
                       </div>
-                      <p className="mt-2 text-xs uppercase tracking-[0.18em] text-slate-500">
+                      <p className="mt-2 text-xs uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                         {formatDateTime(entry.timestamp)}
                       </p>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--bf-text)]">
                       {typeof statusCode === "number" ? (
                         <Badge tone={statusCode >= 500 ? "danger" : "neutral"}>
                           {statusCode}
@@ -326,7 +332,7 @@ function LogFeed({
                 </summary>
 
                 {metaDump ? (
-                  <pre className="mt-4 overflow-x-auto rounded-2xl border border-white/10 bg-black/30 p-4 text-xs leading-6 text-slate-300">
+                  <pre className="mt-4 overflow-x-auto rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-control)] p-4 text-xs leading-6 text-[var(--bf-text)]">
                     {metaDump}
                   </pre>
                 ) : null}
@@ -538,10 +544,10 @@ export function SystemPage() {
                 <ShieldCheck className="h-3.5 w-3.5" />
                 Admin Console
               </p>
-              <h1 className="mt-3 text-3xl font-semibold text-white sm:text-4xl">
+              <h1 className="mt-3 text-3xl font-semibold text-[var(--bf-text)] sm:text-4xl">
                 Backforth — администрирование
               </h1>
-              <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-300">
+              <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--bf-text)]">
                 Separate workspace for backend health, auth configuration,
                 recent activity, infrastructure status and live logs.
               </p>
@@ -594,20 +600,20 @@ export function SystemPage() {
               <Card className="p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="text-xs uppercase tracking-[0.22em] text-cyan-200/80">
+                    <p className="text-xs uppercase tracking-[0.22em] text-[var(--bf-info)]">
                       Admin access
                     </p>
-                    <h2 className="mt-2 text-xl font-semibold text-white">
+                    <h2 className="mt-2 text-xl font-semibold text-[var(--bf-text)]">
                       {currentAdmin.displayName}
                     </h2>
-                    <p className="mt-1 text-sm text-slate-400">
+                    <p className="mt-1 text-sm text-[var(--bf-muted)]">
                       {displayedAdminLogin}
                     </p>
                   </div>
                   <Badge tone="success">{currentAdmin.role}</Badge>
                 </div>
 
-                <p className="mt-4 text-sm leading-6 text-slate-400">
+                <p className="mt-4 text-sm leading-6 text-[var(--bf-muted)]">
                   This session is isolated from user accounts and is only used
                   for admin routes.
                 </p>
@@ -630,10 +636,10 @@ export function SystemPage() {
               <Card className="p-4">
                 <div className="flex items-center justify-between gap-3">
                   <div>
-                    <p className="text-sm font-semibold text-white">
+                    <p className="text-sm font-semibold text-[var(--bf-text)]">
                       Admin refresh
                     </p>
-                    <p className="mt-1 text-xs leading-5 text-slate-400">
+                    <p className="mt-1 text-xs leading-5 text-[var(--bf-muted)]">
                       Sync overview, activity and logs from the protected system
                       endpoints.
                     </p>
@@ -651,31 +657,31 @@ export function SystemPage() {
               </Card>
 
               <Card className="p-4">
-                <p className="text-xs uppercase tracking-[0.22em] text-cyan-200/80">
+                <p className="text-xs uppercase tracking-[0.22em] text-[var(--bf-info)]">
                   Session
                 </p>
-                <div className="mt-4 space-y-3 text-sm text-slate-300">
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                    <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                <div className="mt-4 space-y-3 text-sm text-[var(--bf-text)]">
+                  <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                    <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                       Subject
                     </p>
-                    <p className="mt-2 break-all font-medium text-white">
+                    <p className="mt-2 break-all font-medium text-[var(--bf-text)]">
                       admin:{currentAdmin.login}
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                    <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                  <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                    <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                       Lifetime policy
                     </p>
-                    <p className="mt-2 font-medium text-white">
+                    <p className="mt-2 font-medium text-[var(--bf-text)]">
                       {displayedSessionLifetime}
                     </p>
                   </div>
-                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                    <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                  <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                    <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                       Role
                     </p>
-                    <p className="mt-2 font-medium text-white">
+                    <p className="mt-2 font-medium text-[var(--bf-text)]">
                       {currentAdmin.role}
                     </p>
                   </div>
@@ -694,7 +700,7 @@ export function SystemPage() {
               </InlineAlert>
             ) : null}
 
-            <div className="grid gap-2 rounded-[24px] border border-white/10 bg-slate-950/40 p-1 sm:grid-cols-4">
+            <div className="grid gap-2 rounded-[24px] border border-[var(--bf-border)] bg-[var(--bf-control)] p-1 sm:grid-cols-4">
               {adminTabs.map((tab) => {
                 const Icon = tab.icon;
                 return (
@@ -704,8 +710,8 @@ export function SystemPage() {
                     className={clsx(
                       "flex items-center justify-center gap-2 rounded-[18px] px-3 py-3 text-sm font-medium transition",
                       activeTab === tab.id
-                        ? "bg-white/[0.12] text-white"
-                        : "text-slate-400 hover:bg-white/[0.06] hover:text-white",
+                        ? "bg-[var(--bf-raised)] text-[var(--bf-text)]"
+                        : "text-[var(--bf-muted)] hover:bg-[var(--bf-hover)] hover:text-[var(--bf-text)]",
                     )}
                     onClick={() => setActiveTab(tab.id)}
                   >
@@ -723,35 +729,35 @@ export function SystemPage() {
                   description="Live runtime state combined with safe fallbacks when the protected system API is not deployed yet."
                 >
                   <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-                    <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                      <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                    <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                      <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                         Environment
                       </p>
-                      <p className="mt-2 font-semibold text-white">
+                      <p className="mt-2 font-semibold text-[var(--bf-text)]">
                         {displayedEnvironment}
                       </p>
                     </div>
-                    <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                      <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                    <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                      <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                         Node.js
                       </p>
-                      <p className="mt-2 font-semibold text-white">
+                      <p className="mt-2 font-semibold text-[var(--bf-text)]">
                         {displayedNodeVersion}
                       </p>
                     </div>
-                    <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                      <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                    <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                      <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                         Uptime
                       </p>
-                      <p className="mt-2 font-semibold text-white">
+                      <p className="mt-2 font-semibold text-[var(--bf-text)]">
                         {formatUptime(displayedUptime)}
                       </p>
                     </div>
-                    <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                      <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                    <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                      <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                         Refreshed
                       </p>
-                      <p className="mt-2 font-semibold text-white">
+                      <p className="mt-2 font-semibold text-[var(--bf-text)]">
                         {formatDateTime(displayedGeneratedAt)}
                       </p>
                     </div>
@@ -789,20 +795,20 @@ export function SystemPage() {
                     </div>
 
                     <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                      <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                        <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                           Verification provider
                         </p>
-                        <p className="mt-2 font-semibold capitalize text-white">
+                        <p className="mt-2 font-semibold capitalize text-[var(--bf-text)]">
                           {overview?.authentication.verificationProvider ??
                             "n/a"}
                         </p>
                       </div>
-                      <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                      <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                        <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                           SMS provider
                         </p>
-                        <p className="mt-2 font-semibold capitalize text-white">
+                        <p className="mt-2 font-semibold capitalize text-[var(--bf-text)]">
                           {overview?.authentication.smsProvider ?? "n/a"}
                         </p>
                       </div>
@@ -874,20 +880,20 @@ export function SystemPage() {
                       recentUsers.map((user) => (
                         <div
                           key={user.id}
-                          className="rounded-[24px] border border-white/10 bg-white/[0.04] p-4"
+                          className="rounded-[24px] border border-[var(--bf-border)] bg-[var(--bf-hover)] p-4"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div>
-                              <p className="font-semibold text-white">
+                              <p className="font-semibold text-[var(--bf-text)]">
                                 {user.displayName}
                               </p>
-                              <p className="mt-1 text-sm text-slate-400">
+                              <p className="mt-1 text-sm text-[var(--bf-muted)]">
                                 {user.phone ?? user.contact}
                               </p>
                             </div>
                             <Badge tone="neutral">user</Badge>
                           </div>
-                          <p className="mt-3 text-xs uppercase tracking-[0.16em] text-slate-500">
+                          <p className="mt-3 text-xs uppercase tracking-[0.16em] text-[var(--bf-muted)]">
                             {formatRelativeStatus(user.createdAt)}
                           </p>
                         </div>
@@ -908,20 +914,20 @@ export function SystemPage() {
                       recentChats.map((chat) => (
                         <div
                           key={chat.id}
-                          className="rounded-[24px] border border-white/10 bg-white/[0.04] p-4"
+                          className="rounded-[24px] border border-[var(--bf-border)] bg-[var(--bf-hover)] p-4"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div>
-                              <p className="font-semibold text-white">
+                              <p className="font-semibold text-[var(--bf-text)]">
                                 {chat.title}
                               </p>
-                              <p className="mt-1 line-clamp-2 text-sm text-slate-400">
+                              <p className="mt-1 line-clamp-2 text-sm text-[var(--bf-muted)]">
                                 {chat.lastMessagePreview || "No preview yet"}
                               </p>
                             </div>
                             <Badge tone="neutral">chat</Badge>
                           </div>
-                          <p className="mt-3 text-xs uppercase tracking-[0.16em] text-slate-500">
+                          <p className="mt-3 text-xs uppercase tracking-[0.16em] text-[var(--bf-muted)]">
                             {formatRelativeStatus(chat.lastActivity)}
                           </p>
                         </div>
@@ -942,14 +948,14 @@ export function SystemPage() {
                       recentMessages.map((message) => (
                         <div
                           key={message.id}
-                          className="rounded-[24px] border border-white/10 bg-white/[0.04] p-4"
+                          className="rounded-[24px] border border-[var(--bf-border)] bg-[var(--bf-hover)] p-4"
                         >
                           <div className="flex items-start justify-between gap-3">
                             <div>
-                              <p className="font-semibold text-white">
+                              <p className="font-semibold text-[var(--bf-text)]">
                                 {message.authorName}
                               </p>
-                              <p className="mt-1 text-sm text-slate-400">
+                              <p className="mt-1 text-sm text-[var(--bf-muted)]">
                                 {message.chatTitle ?? message.chatID}
                               </p>
                             </div>
@@ -957,7 +963,7 @@ export function SystemPage() {
                               {message.status}
                             </Badge>
                           </div>
-                          <p className="mt-3 line-clamp-2 text-sm text-slate-300">
+                          <p className="mt-3 line-clamp-2 text-sm text-[var(--bf-text)]">
                             {message.preview || "Empty payload"}
                           </p>
                           <div className="mt-3 flex flex-wrap gap-2">
@@ -982,35 +988,35 @@ export function SystemPage() {
                     description="Compiler posture and runtime environment."
                   >
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                      <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                        <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                           Strict
                         </p>
-                        <p className="mt-2 font-semibold text-white">
+                        <p className="mt-2 font-semibold text-[var(--bf-text)]">
                           {String(displayedTsStrict)}
                         </p>
                       </div>
-                      <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                      <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                        <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                           Target
                         </p>
-                        <p className="mt-2 font-semibold text-white">
+                        <p className="mt-2 font-semibold text-[var(--bf-text)]">
                           {String(displayedTsTarget)}
                         </p>
                       </div>
-                      <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                      <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                        <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                           Module
                         </p>
-                        <p className="mt-2 font-semibold text-white">
+                        <p className="mt-2 font-semibold text-[var(--bf-text)]">
                           {String(displayedTsModule)}
                         </p>
                       </div>
-                      <div className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
-                        <p className="text-[11px] uppercase tracking-[0.18em] text-slate-500">
+                      <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-hover)] px-4 py-3">
+                        <p className="text-[11px] uppercase tracking-[0.18em] text-[var(--bf-muted)]">
                           API base
                         </p>
-                        <p className="mt-2 font-semibold text-white">
+                        <p className="mt-2 font-semibold text-[var(--bf-text)]">
                           {overview?.api.basePath ?? "/api"}
                         </p>
                       </div>

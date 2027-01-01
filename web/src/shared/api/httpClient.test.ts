@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, httpRequest } from "@/shared/api/httpClient";
+import {
+  ApiError,
+  httpRequest,
+  registerUnauthorizedHandler,
+} from "@/shared/api/httpClient";
 import {
   clearLegacyAccessToken,
   setLegacyAccessToken,
@@ -231,5 +235,29 @@ describe("httpRequest", () => {
     respondRefresh({ ok: true, status: 204, text: async () => "" } as Response);
     await expect(pending).rejects.toMatchObject({ status: 0 });
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
+  });
+  it("does not raise a global auth error for an anonymous cold session probe", async () => {
+    const unauthorized = vi.fn();
+    registerUnauthorizedHandler("user", unauthorized);
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({
+          ok: false,
+          status: 401,
+          text: async () => JSON.stringify({ message: "Unauthorized" }),
+        }),
+      );
+      await expect(
+        httpRequest("/auth/me", { notifyUnauthorized: false }),
+      ).rejects.toMatchObject({ status: 401 });
+      expect(unauthorized).not.toHaveBeenCalled();
+      await expect(httpRequest("/chats")).rejects.toMatchObject({
+        status: 401,
+      });
+      expect(unauthorized).toHaveBeenCalledOnce();
+    } finally {
+      registerUnauthorizedHandler("user", () => undefined);
+    }
   });
 });

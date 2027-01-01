@@ -16,10 +16,13 @@ const iconsByTone = {
 } satisfies Record<string, LucideIcon>;
 
 const toneClasses = {
-  info: "border-cyan-300/20 bg-cyan-400/10 text-cyan-50",
-  success: "border-emerald-400/20 bg-emerald-500/12 text-emerald-50",
-  warning: "border-amber-400/20 bg-amber-500/12 text-amber-50",
-  danger: "border-rose-400/20 bg-rose-500/12 text-rose-50",
+  info: "border-[var(--bf-border)] bg-[var(--bf-info-bg)] text-[var(--bf-info)]",
+  success:
+    "border-[var(--bf-border)] bg-[var(--bf-success-bg)] text-[var(--bf-success)]",
+  warning:
+    "border-[var(--bf-border)] bg-[var(--bf-warning-bg)] text-[var(--bf-warning)]",
+  danger:
+    "border-[var(--bf-border)] bg-[var(--bf-danger-bg)] text-[var(--bf-danger)]",
 } as const;
 
 export function InlineAlert({
@@ -48,7 +51,9 @@ export function InlineAlert({
       <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
       <div className="min-w-[min(12rem,100%)] flex-1 wrap-break-word">
         {title ? (
-          <div className="text-sm font-semibold text-white">{title}</div>
+          <div className="text-sm font-semibold text-[var(--bf-text)]">
+            {title}
+          </div>
         ) : null}
         <div
           className={clsx("text-sm leading-6", title ? "mt-1 opacity-90" : "")}

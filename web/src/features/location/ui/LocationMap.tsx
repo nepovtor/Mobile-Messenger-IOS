@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import type {
@@ -7,14 +7,18 @@ import type {
 } from "@/features/location/api/locationApi";
 import { formatLocationUpdatedAt } from "@/utils/location";
 import { Button } from "@/components/ui/Button";
+import { getResolvedTheme, subscribeToTheme } from "@/shared/theme";
 
-function buildMarker(label: string, tint: string) {
+function buildMarker(label: string, own = false) {
+  const marker = document.createElement("span");
+  marker.className = own ? "bf-map-marker bf-map-marker-own" : "bf-map-marker";
+  marker.textContent = label;
   return L.divIcon({
     className: "",
-    html: `<div style="width:48px;height:48px;border-radius:18px;background:${tint};display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:12px;box-shadow:0 14px 30px rgba(15,23,42,.32);border:2px solid rgba(255,255,255,.18)">${label}</div>`,
-    iconSize: [48, 48],
-    iconAnchor: [24, 24],
-    popupAnchor: [0, -16],
+    html: marker,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+    popupAnchor: [0, -22],
   });
 }
 
@@ -37,17 +41,22 @@ export function LocationMap({
   contacts: ContactLocation[];
   onOpenChat: (contact: ContactLocation) => void;
 }) {
+  const theme = useSyncExternalStore(
+    subscribeToTheme,
+    getResolvedTheme,
+    () => "dark",
+  );
   return (
     <MapContainer
       center={center}
       zoom={12}
       scrollWheelZoom
-      className="h-[560px] w-full rounded-[30px]"
+      className="h-[min(560px,65dvh)] min-h-[320px] w-full rounded-2xl"
     >
       <RecenterMap center={center} />
       <TileLayer
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; CARTO'
-        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+        url={`https://{s}.basemaps.cartocdn.com/${theme === "light" ? "light_all" : "dark_all"}/{z}/{x}/{y}{r}.png`}
       />
 
       {myLocation?.sharingEnabled &&
@@ -55,17 +64,18 @@ export function LocationMap({
       myLocation.longitude != null ? (
         <Marker
           position={[myLocation.latitude, myLocation.longitude]}
-          icon={buildMarker("YOU", "#15803d")}
+          icon={buildMarker("Я", true)}
         >
           <Popup>
-            <div className="min-w-[220px] space-y-3 p-4">
+            <div className="min-w-[min(13rem,100%)] space-y-3 p-4">
               <div>
-                <p className="font-semibold text-white">Вы</p>
-                <p className="mt-1 text-sm text-slate-300">
-                  Точка видна контактам только пока sharing включён.
+                <p className="font-semibold text-[var(--bf-text)]">Вы</p>
+                <p className="mt-1 text-sm text-[var(--bf-text)]">
+                  Точка видна контактам, пока включено предоставление
+                  геопозиции.
                 </p>
               </div>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[var(--bf-muted)]">
                 {formatLocationUpdatedAt(myLocation.updatedAt)}
               </p>
             </div>
@@ -77,24 +87,24 @@ export function LocationMap({
         <Marker
           key={contact.userID}
           position={[contact.latitude, contact.longitude]}
-          icon={buildMarker(initials(contact.displayName), "#2563eb")}
+          icon={buildMarker(initials(contact.displayName))}
         >
           <Popup>
-            <div className="min-w-[240px] space-y-3 p-4">
+            <div className="min-w-[min(13rem,100%)] space-y-3 p-4">
               <div>
-                <p className="font-semibold text-white">
+                <p className="font-semibold text-[var(--bf-text)]">
                   {contact.displayName}
                 </p>
-                <p className="text-sm text-slate-300">{contact.phone}</p>
+                <p className="text-sm text-[var(--bf-text)]">{contact.phone}</p>
               </div>
-              <div className="space-y-1 text-xs text-slate-400">
+              <div className="space-y-1 text-xs text-[var(--bf-muted)]">
                 <p>{formatLocationUpdatedAt(contact.updatedAt)}</p>
                 {contact.accuracy != null ? (
-                  <p>Accuracy: ~{Math.round(contact.accuracy)} m</p>
+                  <p>Точность: ≈ {Math.round(contact.accuracy)} м</p>
                 ) : null}
                 {contact.isOutdated ? (
-                  <p className="font-semibold text-amber-300">
-                    Location outdated
+                  <p className="font-semibold text-[var(--bf-warning)]">
+                    Геопозиция устарела
                   </p>
                 ) : null}
               </div>

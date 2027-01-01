@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+/* Backforth · Slate & Ember.
+   Semantic roles shared by both conversation transports and all web routes. */
 :root {
   color-scheme: dark;
   font-family:
@@ -8,23 +10,93 @@
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
-  --app-bg: #10131a;
-  --app-surface: #181d26;
-  --app-border: #435060;
-  --app-control: #111820;
-  --app-action: #d89a64;
-  --app-action-hover: #edb584;
-  --app-action-text: #19140f;
-  --app-focus: #f2bd8f;
-  --app-selected: #233443;
-  --app-selection-edge: #cb9673;
-  --app-bubble-own: #28465d;
-  --app-bubble-incoming: #202a35;
-  --app-text: #f2f4f8;
-  --app-muted: #a7b3c4;
+  font-size: 16px;
+  --bf-bg: #11151a;
+  --bf-sidebar: #171c22;
+  --bf-surface: #20272f;
+  --bf-raised: #26313c;
+  --bf-border: #465463;
+  --bf-control: #141b22;
+  --bf-control-border: #687887;
+  --bf-text: #f1f3f4;
+  --bf-muted: #aab5c0;
+  --bf-accent: #e0a16d;
+  --bf-accent-ink: #1c140e;
+  --bf-accent-hover: #f2bc8f;
+  --bf-focus: #f2bc8f;
+  --bf-outgoing: #2a485c;
+  --bf-incoming: #20272f;
+  --bf-selected: #293a48;
+  --bf-selection-edge: #e0a16d;
+  --bf-info: #9dc9f0;
+  --bf-success: #8ad4ac;
+  --bf-warning: #f1bd88;
+  --bf-danger: #ffa4af;
+  --bf-danger-ink: #26151a;
+  --bf-hover: #26313c;
+  --bf-active: #293a48;
+  --bf-avatar: #293a48;
+  --bf-scroll: #687887;
+  --bf-shadow: rgb(0 0 0 / 32%);
+  --bf-info-bg: color-mix(in srgb, var(--bf-info) 9%, var(--bf-surface));
+  --bf-success-bg: color-mix(in srgb, var(--bf-success) 8%, var(--bf-surface));
+  --bf-warning-bg: color-mix(in srgb, var(--bf-warning) 8%, var(--bf-surface));
+  --bf-danger-bg: color-mix(in srgb, var(--bf-danger) 8%, var(--bf-surface));
+  --bf-danger-hover: color-mix(
+    in srgb,
+    var(--bf-danger) 15%,
+    var(--bf-surface)
+  );
+
+  /* Existing components retain these compatibility aliases. */
+  --app-bg: var(--bf-bg);
+  --app-surface: var(--bf-surface);
+  --app-border: var(--bf-border);
+  --app-control: var(--bf-control);
+  --app-action: var(--bf-accent);
+  --app-action-hover: var(--bf-accent-hover);
+  --app-action-text: var(--bf-accent-ink);
+  --app-focus: var(--bf-focus);
+  --app-selected: var(--bf-selected);
+  --app-selection-edge: var(--bf-selection-edge);
+  --app-bubble-own: var(--bf-outgoing);
+  --app-bubble-incoming: var(--bf-incoming);
+  --app-text: var(--bf-text);
+  --app-muted: var(--bf-muted);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  background: var(--app-bg);
+  background: var(--bf-bg);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bf-bg: #f5f4f1;
+  --bf-sidebar: #faf9f7;
+  --bf-surface: #ffffff;
+  --bf-raised: #e8ecef;
+  --bf-border: #a8b0b8;
+  --bf-control: #ffffff;
+  --bf-control-border: #77848e;
+  --bf-text: #182027;
+  --bf-muted: #52616e;
+  --bf-accent: #985425;
+  --bf-accent-ink: #ffffff;
+  --bf-accent-hover: #81451e;
+  --bf-focus: #985425;
+  --bf-outgoing: #daeaf2;
+  --bf-incoming: #ffffff;
+  --bf-selected: #e6edf1;
+  --bf-selection-edge: #985425;
+  --bf-info: #235c92;
+  --bf-success: #256747;
+  --bf-warning: #80501e;
+  --bf-danger: #a52e45;
+  --bf-danger-ink: #ffffff;
+  --bf-hover: #e8ecef;
+  --bf-active: #e6edf1;
+  --bf-avatar: #d7e7ee;
+  --bf-scroll: #77848e;
+  --bf-shadow: rgb(35 49 58 / 16%);
 }
 
 *,
@@ -39,10 +111,10 @@ body,
   min-height: 100%;
 }
 body {
-  color: var(--app-text);
-  background: var(--app-bg);
+  color: var(--bf-text);
+  background: var(--bf-bg);
   overflow-x: hidden;
-  accent-color: var(--app-action);
+  accent-color: var(--bf-accent);
 }
 button,
 input,
@@ -58,12 +130,12 @@ button:disabled {
   cursor: not-allowed;
 }
 :focus-visible {
-  outline: 2px solid var(--app-focus);
+  outline: 2px solid var(--bf-focus);
   outline-offset: 3px;
 }
 ::selection {
-  color: var(--app-action-text);
-  background: var(--app-focus);
+  color: var(--bf-accent-ink);
+  background: var(--bf-accent);
 }
 
 .app-page {
@@ -75,50 +147,112 @@ button:disabled {
 }
 .app-shell {
   position: relative;
-  background: var(--app-surface);
+  background: var(--bf-surface);
 }
 .app-workspace-frame {
   height: 100dvh;
+  width: 100%;
+}
+.app-workspace-shell {
+  min-width: 0;
 }
 .messenger-sidebar {
-  background: #151a22;
+  background: var(--bf-sidebar);
 }
 .messenger-chat {
-  background: var(--app-bg);
+  background: var(--bf-bg);
+  min-width: 0;
 }
 .messenger-input {
+  background: var(--bf-sidebar);
   padding-bottom: max(0.75rem, var(--safe-bottom));
 }
+.bf-history-content {
+  width: min(100%, 860px);
+  margin-inline: auto;
+}
+.bf-composer-content {
+  max-width: 860px;
+  margin-inline: auto;
+}
+.bf-wordmark {
+  color: var(--bf-text);
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+.bf-subtitle {
+  color: var(--bf-muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
 .mobile-sheet-shadow {
-  box-shadow: 0 8px 26px rgb(0 0 0 / 0.32);
+  box-shadow: 0 8px 26px var(--bf-shadow);
 }
 .app-kicker {
-  color: var(--app-muted);
-  font-weight: 600;
+  color: var(--bf-muted);
+  font-weight: 650;
   font-size: 0.8125rem;
 }
 ::-webkit-scrollbar {
-  width: 9px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-thumb {
   border-radius: 999px;
-  background: #404b5a;
+  background: var(--bf-scroll);
 }
 .leaflet-container {
-  background: #131923;
+  background: var(--bf-bg);
   font: inherit;
 }
 .leaflet-popup-content-wrapper,
 .leaflet-popup-tip {
-  background: var(--app-surface);
-  color: var(--app-text);
+  background: var(--bf-surface);
+  color: var(--bf-text);
 }
 .leaflet-popup-content {
   margin: 0;
 }
 .leaflet-control-zoom a {
-  background: #181d26 !important;
-  color: white !important;
+  background: var(--bf-surface) !important;
+  color: var(--bf-text) !important;
+}
+
+/* Leaflet icons are ordinary DOM nodes, not interpolated HTML strings. */
+.bf-map-marker {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--bf-control-border);
+  border-radius: 14px;
+  color: var(--bf-text);
+  background: var(--bf-outgoing);
+  font-weight: 700;
+  font-size: 13px;
+  box-shadow: 0 3px 8px var(--bf-shadow);
+}
+.bf-map-marker-own {
+  color: var(--bf-accent-ink);
+  background: var(--bf-accent);
+}
+.app-kicker:has(svg) {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+@media (min-width: 768px) {
+  .app-workspace-frame {
+    max-width: 1560px;
+    padding: 14px;
+  }
+  .app-workspace-shell {
+    border: 1px solid var(--bf-border);
+    border-radius: 16px;
+  }
 }
 
 @media (max-width: 767px) {
@@ -151,8 +285,14 @@ button:disabled {
 
 @media (prefers-contrast: more) {
   :root {
-    --app-muted: #d0d7df;
-    --app-border: #8493a3;
+    --bf-muted: #d0d7df;
+    --bf-border: #8493a3;
+    --bf-control-border: #aab5c0;
+  }
+  :root[data-theme="light"] {
+    --bf-muted: #314252;
+    --bf-border: #687887;
+    --bf-control-border: #52616e;
   }
 
   :focus-visible {

@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { PushNotificationsPanel } from "@/features/push/ui/PushNotificationsPanel";
 import { ConnectionBadge } from "@/features/chat/ui/ConnectionBadge";
+import { ThemeControl } from "@/components/ui/ThemeControl";
 
 export function UserMenu({
   user,
@@ -30,16 +31,16 @@ export function UserMenu({
   }, [user.displayName]);
 
   return (
-    <div className="rounded-[30px] border border-white/10 bg-white/[0.05] p-4">
-      <div className="app-kicker">Профиль</div>
+    <div className="rounded-2xl border border-[var(--bf-border)] bg-[var(--bf-surface)] p-4">
+      <div className="app-kicker mb-3">Профиль</div>
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <Avatar name={user.displayName} size="lg" />
           <div className="min-w-0">
-            <p className="truncate text-base font-semibold text-white">
+            <p className="truncate text-base font-semibold text-[var(--bf-text)]">
               {user.displayName}
             </p>
-            <p className="truncate text-sm text-slate-400">
+            <p className="truncate text-sm text-[var(--bf-muted)]">
               {user.phone ?? user.contact}
             </p>
             <div className="mt-2">
@@ -53,15 +54,15 @@ export function UserMenu({
         </Button>
       </div>
 
-      <p className="mt-4 text-xs leading-5 text-slate-400">
-        Токен сессии хранится локально в браузере и очищается при выходе.
+      <p className="mt-4 text-xs leading-5 text-[var(--bf-muted)]">
+        Настройте имя профиля, внешний вид и уведомления.
       </p>
 
       {isEditing ? (
         <div className="mt-4 space-y-3">
           <div className="space-y-2">
             <label
-              className="text-sm font-medium text-slate-200"
+              className="text-sm font-medium text-[var(--bf-text)]"
               htmlFor="display-name"
             >
               Имя профиля
@@ -141,7 +142,8 @@ export function UserMenu({
         </div>
       )}
 
-      <div className="mt-4">
+      <div className="mt-4 space-y-4 border-t border-[var(--bf-border)] pt-4">
+        <ThemeControl />
         <PushNotificationsPanel />
       </div>
     </div>

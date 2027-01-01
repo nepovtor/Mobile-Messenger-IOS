@@ -23,10 +23,10 @@ export function ChatListItem({
       type="button"
       aria-current={isActive || undefined}
       className={clsx(
-        "w-full rounded-xl border-l-2 border-transparent px-3 py-3 text-left transition-colors",
+        "w-full rounded-xl border-l-[3px] border-transparent px-3 py-3 text-left transition-colors",
         isActive
           ? "!border-[var(--app-selection-edge)] bg-[var(--app-selected)]"
-          : "hover:bg-white/[0.05] active:bg-white/[0.06]",
+          : "hover:bg-[var(--bf-hover)] active:bg-[var(--bf-hover)]",
       )}
       onClick={onClick}
     >
@@ -34,26 +34,26 @@ export function ChatListItem({
         <Avatar
           name={chat.title}
           size="sm"
-          className="h-12 w-12 rounded-full text-[11px] shadow-none"
+          className="h-12 w-12 rounded-full text-sm shadow-none"
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-start gap-3">
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[15px] font-semibold text-white">
+              <p className="truncate text-[15px] font-semibold text-[var(--bf-text)]">
                 {chat.title}
               </p>
               <p
                 className={clsx(
                   "mt-1 truncate text-[13px] leading-5",
                   chat.typingParticipants.length > 0
-                    ? "text-cyan-200"
-                    : "text-slate-400",
+                    ? "text-[var(--bf-info)]"
+                    : "text-[var(--bf-muted)]",
                 )}
               >
                 {preview}
               </p>
               {!isDirectChat && chat.typingParticipants.length === 0 ? (
-                <p className="mt-1 text-xs text-slate-400">
+                <p className="mt-1 text-xs text-[var(--bf-muted)]">
                   {chat.participantCount} участников
                 </p>
               ) : null}
@@ -64,7 +64,7 @@ export function ChatListItem({
                   "text-xs tabular-nums",
                   chat.unreadCount > 0
                     ? "text-[var(--app-focus)]"
-                    : "text-slate-400",
+                    : "text-[var(--bf-muted)]",
                 )}
               >
                 {formatChatTimestamp(chat.lastActivity)}

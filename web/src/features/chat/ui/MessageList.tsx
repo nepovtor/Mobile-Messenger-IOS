@@ -53,7 +53,7 @@ export function MessageList({
 
   if (isLoading && messages.length === 0) {
     return (
-      <div className="flex h-full flex-col gap-2 overflow-y-auto px-3 py-4 sm:px-5">
+      <div className="flex h-full flex-col gap-2 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5">
         <Skeleton className="h-16 w-2/3 rounded-[18px]" />
         <Skeleton className="ml-auto h-20 w-3/4 rounded-[18px]" />
         <Skeleton className="h-16 w-1/2 rounded-[18px]" />
@@ -65,13 +65,13 @@ export function MessageList({
     return (
       <div className="flex h-full items-center justify-center px-6 text-center">
         <div>
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[20px] border border-white/10 bg-white/[0.04] text-cyan-100">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-[20px] border border-[var(--bf-border)] bg-[var(--bf-hover)] text-[var(--bf-info)]">
             <MessageCircleMore className="h-6 w-6" />
           </div>
-          <h3 className="mt-4 text-lg font-semibold text-white">
+          <h3 className="mt-4 text-lg font-semibold text-[var(--bf-text)]">
             Нет сообщений
           </h3>
-          <p className="mt-2 text-sm text-slate-400">
+          <p className="mt-2 text-sm text-[var(--bf-muted)]">
             Напишите первое сообщение
           </p>
         </div>
@@ -84,7 +84,7 @@ export function MessageList({
       <div
         ref={listRef}
         aria-label="История сообщений"
-        className="flex h-full flex-col gap-2 overflow-y-auto px-3 py-4 sm:px-5"
+        className="flex h-full flex-col gap-2 overflow-y-auto px-3 py-4 sm:px-6 sm:py-5"
         onScroll={(event) => {
           const list = event.currentTarget;
           followLatestRef.current =
@@ -92,6 +92,7 @@ export function MessageList({
           if (followLatestRef.current) setShowNewMessages(false);
         }}
       >
+        <div className="min-h-0 flex-1" aria-hidden="true" />
         {messages.map((message, index) => {
           const previous = messages[index - 1];
           const isOwn = message.authorID === currentUserId;
@@ -106,13 +107,21 @@ export function MessageList({
           return (
             <div
               key={`${message.id}:${message.clientMessageId ?? ""}`}
-              className="space-y-2"
+              className="bf-history-content shrink-0 space-y-2"
             >
               {showDayDivider ? (
-                <div className="flex justify-center py-1">
-                  <span className="rounded-full bg-white/[0.05] px-2.5 py-1 text-[11px] text-slate-400">
+                <div className="flex items-center justify-center gap-3 py-3">
+                  <i
+                    className="h-px max-w-24 flex-1 bg-[var(--bf-border)]"
+                    aria-hidden="true"
+                  />
+                  <span className="rounded-full bg-[var(--bf-hover)] px-2.5 py-1 text-[11px] text-[var(--bf-muted)]">
                     {formatMessageDayLabel(message.createdAt)}
                   </span>
+                  <i
+                    className="h-px max-w-24 flex-1 bg-[var(--bf-border)]"
+                    aria-hidden="true"
+                  />
                 </div>
               ) : null}
 
@@ -152,8 +161,8 @@ export function MessageList({
         })}
 
         {typingParticipants.length > 0 ? (
-          <div className="flex justify-start">
-            <div className="rounded-[20px] rounded-bl-md bg-white/[0.05] px-3 py-2 text-sm text-cyan-200">
+          <div className="bf-history-content flex shrink-0 justify-start">
+            <div className="rounded-[20px] rounded-bl-md bg-[var(--bf-hover)] px-3 py-2 text-sm text-[var(--bf-info)]">
               {typingParticipants.join(", ")} печатает...
             </div>
           </div>
@@ -162,7 +171,7 @@ export function MessageList({
       {showNewMessages ? (
         <button
           type="button"
-          className="absolute bottom-3 right-4 flex items-center gap-2 rounded-full border border-white/20 bg-[#151a22] px-4 py-3 text-sm text-white shadow-lg"
+          className="absolute bottom-3 right-4 flex items-center gap-2 rounded-full border border-[var(--bf-control-border)] bg-[var(--bf-sidebar)] px-4 py-3 text-sm text-[var(--bf-text)] shadow-lg"
           onClick={() => {
             const list = listRef.current;
             if (list) list.scrollTop = list.scrollHeight;

@@ -172,11 +172,11 @@ export function MessengerPage() {
 
   if (matrixError && matrixError.owner === userID)
     return (
-      <main className="p-6 text-slate-200">
+      <main className="p-6 text-[var(--bf-text)]">
         <p role="alert">{matrixError.message}</p>
         <button
           type="button"
-          className="mt-4 rounded-xl border border-white/20 px-4 py-3"
+          className="mt-4 rounded-xl border border-[var(--bf-control-border)] px-4 py-3"
           onClick={() => {
             setMatrixError(null);
             setConfigAttempt((attempt) => attempt + 1);
@@ -188,7 +188,9 @@ export function MessengerPage() {
     );
   if (matrixConfig === undefined || configOwner !== userID)
     return (
-      <main className="p-6 text-slate-200">Проверяем настройки переписки…</main>
+      <main className="p-6 text-[var(--bf-text)]">
+        Проверяем настройки переписки…
+      </main>
     );
   if (
     matrixConfig &&
@@ -197,13 +199,15 @@ export function MessengerPage() {
     )
   )
     return (
-      <main className="p-6 text-slate-200">Проверяем настройки аккаунта…</main>
+      <main className="p-6 text-[var(--bf-text)]">
+        Проверяем настройки аккаунта…
+      </main>
     );
   if (matrixConfig)
     return (
       <Suspense
         fallback={
-          <main className="p-6 text-slate-200">
+          <main className="p-6 text-[var(--bf-text)]">
             Открываем защищённую переписку…
           </main>
         }

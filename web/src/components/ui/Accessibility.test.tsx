@@ -11,11 +11,17 @@ const themeCss = readFileSync(
   "utf8",
 );
 
-function themeColor(name: string) {
-  const token = themeCss.match(
-    new RegExp(`--app-${name}: #([0-9a-f]{6});`, "i"),
+type Theme = "light" | "dark";
+
+function themeColor(theme: Theme, name: string) {
+  const themeBlock =
+    theme === "light"
+      ? themeCss.match(/:root\[data-theme="light"\]\s*\{([^}]*)\}/)?.[1]
+      : themeCss.match(/:root\s*\{([^}]*)\}/)?.[1];
+  const token = themeBlock?.match(
+    new RegExp(`--bf-${name}: #([0-9a-f]{6});`, "i"),
   );
-  if (!token?.[1]) throw Error(`Missing theme color: ${name}`);
+  if (!token?.[1]) throw Error(`Missing ${theme} theme color: ${name}`);
   return token[1];
 }
 
@@ -38,21 +44,42 @@ function contrastRatio(foreground: string, background: string) {
 afterEach(cleanup);
 
 describe("shared UI accessibility", () => {
-  it.each([
-    ["action-text", "action"],
-    ["action-text", "action-hover"],
-    ["text", "bubble-own"],
-    ["text", "bubble-incoming"],
+  const textPairs = [
+    ["accent-ink", "accent"],
+    ["accent-ink", "accent-hover"],
+    ["text", "outgoing"],
+    ["text", "incoming"],
     ["muted", "surface"],
+    ["muted", "outgoing"],
     ["focus", "bg"],
-  ])(
-    "maintains at least 4.5:1 contrast for %s on %s",
-    (foreground, background) => {
+    ["focus", "outgoing"],
+    ["danger", "surface"],
+    ["warning", "surface"],
+    ["success", "surface"],
+    ["info", "surface"],
+    ["text", "sidebar"],
+  ] as const;
+  describe.each(["light", "dark"] as const)("%s mode", (theme) => {
+    it.each(textPairs)(
+      "maintains at least 4.5:1 contrast for %s on %s",
+      (foreground, background) => {
+        expect(
+          contrastRatio(
+            themeColor(theme, foreground),
+            themeColor(theme, background),
+          ),
+        ).toBeGreaterThanOrEqual(4.5);
+      },
+    );
+    it("maintains at least 3:1 for control boundary", () => {
       expect(
-        contrastRatio(themeColor(foreground), themeColor(background)),
-      ).toBeGreaterThanOrEqual(4.5);
-    },
-  );
+        contrastRatio(
+          themeColor(theme, "control-border"),
+          themeColor(theme, "control"),
+        ),
+      ).toBeGreaterThanOrEqual(3);
+    });
+  });
 
   it("exposes busy button state without adding decorative labels", () => {
     render(<Button isLoading>Отправить</Button>);

@@ -11,6 +11,7 @@ import type { CurrentUser } from "@/features/auth/types/auth";
 import type { ContactEntry } from "@/features/contacts/types/contact";
 import { mapContactErrorMessage, validateContactPhone } from "@/utils/contacts";
 import { ChatPanel } from "@/components/layout/ChatPanel";
+import { EmptyState } from "@/components/layout/EmptyState";
 import { Sidebar } from "@/components/layout/Sidebar";
 
 export function AppShell({
@@ -365,10 +366,10 @@ export function AppShell({
   return (
     <div className="app-page app-page--workspace">
       <div className="app-workspace-frame relative z-10 mx-auto">
-        <div className="app-shell app-workspace-shell flex h-full overflow-hidden border-white/8">
+        <div className="app-shell app-workspace-shell flex h-full overflow-hidden border-[var(--bf-border)]">
           <div
             className={clsx(
-              "mobile-list-screen min-h-0 w-full flex-col md:flex md:w-[clamp(18rem,30vw,23rem)] md:shrink-0 md:border-r md:border-white/8",
+              "mobile-list-screen min-h-0 w-full flex-col md:flex md:w-[clamp(18rem,30vw,23rem)] md:shrink-0 md:border-r md:border-[var(--bf-border)]",
               isSidebarOpen ? "flex" : "hidden md:flex",
             )}
           >
@@ -398,7 +399,7 @@ export function AppShell({
 
           <div
             className={clsx(
-              "mobile-chat-screen min-h-0 flex-1 flex-col md:flex",
+              "mobile-chat-screen min-h-0 min-w-0 flex-1 flex-col md:flex",
               // Keep the selected chat in state for desktop, but on phones the
               // chat must disappear completely when the user returns to list.
               !isSidebarOpen && selectedChat ? "flex" : "hidden md:flex",
@@ -456,15 +457,8 @@ export function AppShell({
                 }}
               />
             ) : (
-              <div className="messenger-chat flex h-full flex-1 items-center justify-center px-6">
-                <div className="max-w-xs text-center">
-                  <h2 className="text-lg font-semibold text-white">
-                    Выберите чат
-                  </h2>
-                  <p className="mt-2 text-sm leading-6 text-slate-400">
-                    Начать новый диалог можно из контактов.
-                  </p>
-                </div>
+              <div className="messenger-chat h-full flex-1">
+                <EmptyState />
               </div>
             )}
           </div>
