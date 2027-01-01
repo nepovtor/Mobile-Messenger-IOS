@@ -16,6 +16,10 @@ import { MatrixRevocationWorker } from "../src/modules/matrix/matrix-revocation.
 import { MatrixService } from "../src/modules/matrix/matrix.service";
 import { SessionService } from "../src/modules/sessions/session.service";
 import { SessionPrincipalType } from "../src/entities/auth-session.entity";
+import { AuthMethod } from "../src/entities/user.entity";
+import { AuthenticatedUser } from "../src/modules/common/authenticated-user";
+import { RealtimeController } from "../src/modules/realtime/realtime.controller";
+import { RealtimeService } from "../src/modules/realtime/realtime.service";
 const url = process.env["E2EE_TEST_DATABASE_URL"];
 if (!url) throw new Error("Isolated migrated PostgreSQL URL required");
 
@@ -464,4 +468,69 @@ test("Matrix lifecycle uses real PostgreSQL transactions and the existing plaint
       },
     );
   }
+  await t.test(
+    "a revoked SSE session cannot receive the next event from PostgreSQL-backed authorization",
+    { timeout: 5000 },
+    async () => {
+      const account = await authenticateByCode(app, "+15550009704");
+      const sessions = app.get(SessionService);
+      const claims = await sessions.verifyAccessToken(
+        account.token,
+        SessionPrincipalType.USER,
+      );
+      const session = await sessions.requireActiveSession(claims);
+      const user: AuthenticatedUser = {
+        sub: account.userID,
+        sid: session.id,
+        jti: claims.jti,
+        role: "user",
+        sessionVersion: claims.sv,
+        deviceUuid: session.deviceUuid,
+        login: account.phone,
+        contact: account.phone,
+        displayName: account.displayName,
+        method: AuthMethod.PHONE,
+        phone: account.phone,
+      };
+      const controller = app.get(RealtimeController);
+      const realtime = app.get(RealtimeService);
+      const messages: unknown[] = [];
+      let firstReceived!: () => void;
+      let closed!: () => void;
+      const first = new Promise<void>((resolve) => {
+        firstReceived = resolve;
+      });
+      const complete = new Promise<void>((resolve) => {
+        closed = resolve;
+      });
+      const stream = controller.events(user).subscribe({
+        next: (event) => {
+          messages.push(event.data);
+          firstReceived();
+        },
+        complete: closed,
+      });
+      try {
+        realtime.sendToUser(user.sub, {
+          event: "message.created",
+          data: { messageID: "before" },
+        });
+        await first;
+        assert.deepEqual(messages, [{ messageID: "before" }]);
+        await db.query(
+          "UPDATE auth_sessions SET revoked_at=clock_timestamp() WHERE id=$1",
+          [session.id],
+        );
+        realtime.sendToUser(user.sub, {
+          event: "message.created",
+          data: { messageID: "after" },
+        });
+        await complete;
+        assert.equal(stream.closed, true);
+        assert.deepEqual(messages, [{ messageID: "before" }]);
+      } finally {
+        stream.unsubscribe();
+      }
+    },
+  );
 });
