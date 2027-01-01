@@ -460,7 +460,7 @@ def protected_flow(page, backend, root, prefix, findings, measurements, samples)
     check_viewport(page, "matrix-check-error", findings, measurements)
     screenshot(page, root, prefix + "-matrix-check-error")
     visible_button(page, re.compile("Повторить", re.I)).click()
-    expect(page.get_by_role("heading", name=re.compile("Защищ[её]нная переписка|Защищ[её]нный вход", re.I)).first).to_be_visible(timeout=15000)
+    expect(page.get_by_role("heading", name=re.compile("Защищ[её]нная переписка|Защищ[её]нный вход|Открыть переписку", re.I)).first).to_be_visible(timeout=15000)
     expect(page.get_by_label(re.compile("Пароль локального хранилища|Пароль устройства", re.I)).first).to_be_visible()
     assert backend.chat_requests == 0 and backend.websocket is None, "locked Matrix screen opened legacy chat"
     check_viewport(page, "matrix-locked", findings, measurements)
