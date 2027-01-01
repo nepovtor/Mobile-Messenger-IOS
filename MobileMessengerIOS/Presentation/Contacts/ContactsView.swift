@@ -19,7 +19,8 @@ struct ContactsView: View {
             .background(backgroundView)
             .navigationTitle("Контакты")
             .navigationBarTitleDisplayMode(.large)
-            .searchable(text: $viewModel.searchQuery, prompt: "Поиск контактов")
+            .searchable(text: $viewModel.searchQuery, placement: .navigationBarDrawer(displayMode: .always),
+                        prompt: "Поиск контактов")
             .refreshable { await viewModel.refresh() }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -35,7 +36,7 @@ struct ContactsView: View {
                     isPresented: $isShowingAddContact,
                     viewModel: viewModel
                 )
-                .presentationDetents([.medium])
+                .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
             .navigationDestination(item: $openedChat) { chat in
@@ -82,12 +83,27 @@ struct ContactsView: View {
             }
         } else if viewModel.filteredContacts.isEmpty {
             Section {
-                ContentUnavailableView(
-                    "Контактов пока нет",
-                    systemImage: "person.2.slash",
-                    description: Text("Нажмите кнопку добавления сверху и введите номер телефона.")
-                )
-                .listRowBackground(Color.clear)
+                if !viewModel.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ContentUnavailableView {
+                        Label("Ничего не найдено", systemImage: "magnifyingglass")
+                    } description: {
+                        Text("Попробуйте другое имя или номер.")
+                    } actions: {
+                        Button("Очистить поиск") { viewModel.searchQuery = "" }
+                            .buttonStyle(.bordered)
+                    }
+                    .listRowBackground(Color.clear)
+                } else {
+                    ContentUnavailableView {
+                        Label("Контактов пока нет", systemImage: "person.2.slash")
+                    } description: {
+                        Text("Добавьте пользователя по номеру телефона.")
+                    } actions: {
+                        Button("Добавить контакт") { isShowingAddContact = true }
+                            .buttonStyle(LiquidGlassProminentButtonStyle())
+                    }
+                    .listRowBackground(Color.clear)
+                }
             }
         } else {
             Section {
@@ -97,7 +113,7 @@ struct ContactsView: View {
             } header: {
                 Text(contactsSectionTitle)
                     .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.muted)
                     .textCase(nil)
             }
         }
@@ -111,8 +127,7 @@ struct ContactsView: View {
     }
 
     private var backgroundView: some View {
-        Color(uiColor: .systemGroupedBackground)
-            .ignoresSafeArea()
+        AppTheme.background.ignoresSafeArea()
     }
 
     private func contactButton(for contact: Contact) -> some View {
@@ -144,9 +159,10 @@ struct ContactsView: View {
                 }
             }
         }
-        .listRowSeparator(.hidden)
-        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-        .listRowBackground(Color.clear)
+        .listRowSeparator(.visible)
+        .listRowSeparatorTint(AppTheme.border.opacity(0.65))
+        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        .listRowBackground(AppTheme.surface)
     }
 }
 
@@ -156,76 +172,82 @@ private struct AddContactSheet: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Номер телефона")
-                        .font(.headline)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Номер телефона")
+                            .font(.headline)
 
-                    Text("Найдём пользователя и добавим его в список контактов.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                }
-
-                TextField("+375 29 123-45-67", text: $viewModel.addPhone)
-                    .keyboardType(.phonePad)
-                    .textContentType(.telephoneNumber)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .font(.body.weight(.medium))
-                    .padding(.horizontal, 16)
-                    .frame(height: 56)
-                    .background(
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .fill(Color(uiColor: .secondarySystemGroupedBackground))
-                    )
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 16, style: .continuous)
-                            .strokeBorder(Color(uiColor: .separator).opacity(0.22), lineWidth: 1)
+                        Text("Найдём пользователя и добавим его в список контактов.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
 
-                if let validationMessage = viewModel.addContactValidationMessage,
-                   !viewModel.addPhone.isEmpty {
-                    Label(validationMessage, systemImage: "exclamationmark.circle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.orange)
-                } else {
-                    Text("Используйте международный формат, начиная с «+».")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                Button {
-                    Task {
-                        await viewModel.addContact()
-                        if viewModel.errorMessage == nil {
-                            isPresented = false
+                    TextField("+375 29 123-45-67", text: $viewModel.addPhone)
+                        .keyboardType(.phonePad)
+                        .textContentType(.telephoneNumber)
+                        .autocorrectionDisabled()
+                        .textInputAutocapitalization(.never)
+                        .font(.body.weight(.medium))
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 56)
+                        .background(
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(AppTheme.control)
+                        )
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(AppTheme.controlBorder, lineWidth: 1)
                         }
-                    }
-                } label: {
-                    HStack(spacing: 10) {
-                        if viewModel.isAdding {
-                            ProgressView()
-                                .tint(.white)
-                        } else {
-                            Image(systemName: "person.badge.plus")
-                        }
-                        Text("Добавить контакт")
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(
-                    LiquidGlassProminentButtonStyle(
-                        tint: AppTheme.primary,
-                        secondaryTint: AppTheme.aqua,
-                        height: 56
-                    )
-                )
-                .disabled(viewModel.isAdding || viewModel.addContactValidationMessage != nil)
 
-                Spacer(minLength: 0)
+                    if let validationMessage = viewModel.addContactValidationMessage,
+                       !viewModel.addPhone.isEmpty {
+                        Label(validationMessage, systemImage: "exclamationmark.circle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.warningInk)
+                    } else {
+                        Text("Используйте международный формат, начиная с «+».")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+
+                    if let errorMessage = viewModel.errorMessage {
+                        BannerMessageView(message: errorMessage, systemImage: "exclamationmark.circle",
+                                          tint: AppTheme.dangerInk)
+                    }
+
+                    Button {
+                        Task {
+                            await viewModel.addContact()
+                            if viewModel.errorMessage == nil {
+                                isPresented = false
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 10) {
+                            if viewModel.isAdding {
+                                ProgressView()
+                                    .tint(AppTheme.onAction)
+                            } else {
+                                Image(systemName: "person.badge.plus")
+                            }
+                            Text("Добавить контакт")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(
+                        LiquidGlassProminentButtonStyle(
+                            tint: AppTheme.primary,
+                            secondaryTint: AppTheme.aqua,
+                            height: 56
+                        )
+                    )
+                    .disabled(viewModel.isAdding || viewModel.addContactValidationMessage != nil)
+                }
+                .padding(20)
             }
-            .padding(20)
-            .background(Color(uiColor: .systemGroupedBackground))
+            .scrollDismissesKeyboard(.interactively)
+            .background(AppTheme.background)
             .navigationTitle("Новый контакт")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

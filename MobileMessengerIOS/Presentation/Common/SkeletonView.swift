@@ -5,7 +5,7 @@ struct SkeletonView: View {
 
     var body: some View {
         Rectangle()
-            .fill(Color(uiColor: .tertiarySystemFill))
+            .fill(AppTheme.raised)
             .opacity(isActive ? 1 : 0)
             .accessibilityHidden(true)
     }

@@ -9,6 +9,12 @@ struct MainTabView: View {
 
     var body: some View {
         TabView(selection: selectedTabBinding) {
+            MatrixChatEntryView(container: container)
+                .tag(AppContainer.MainTab.chats)
+                .tabItem {
+                    Label("Чаты", systemImage: "bubble.left.and.bubble.right")
+                }
+
             ContactsView(container: container)
                 .tag(AppContainer.MainTab.contacts)
                 .tabItem {
@@ -19,12 +25,6 @@ struct MainTabView: View {
                 .tag(AppContainer.MainTab.map)
                 .tabItem {
                     Label("Карта", systemImage: "map")
-                }
-
-            MatrixChatEntryView(container: container)
-                .tag(AppContainer.MainTab.chats)
-                .tabItem {
-                    Label("Чаты", systemImage: "message")
                 }
 
             ProfileView(container: container)

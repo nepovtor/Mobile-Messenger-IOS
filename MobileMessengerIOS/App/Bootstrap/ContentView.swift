@@ -14,13 +14,27 @@ struct ContentView: View {
     var body: some View {
         Group {
             if sessionStore.isLogoutPending {
-                VStack(alignment: .leading, spacing: 20) {
-                    Text("Выход не завершён").font(.title2)
+                VStack(alignment: .leading, spacing: 16) {
+                    Image(systemName: "rectangle.portrait.and.arrow.right")
+                        .font(.title.weight(.semibold))
+                        .foregroundStyle(AppTheme.warningInk)
+                        .accessibilityHidden(true)
+                    Text("Выход не завершён")
+                        .font(.title2.weight(.bold))
+                        .accessibilityAddTraits(.isHeader)
                     Text(container.logoutError ?? "Завершаем выход из приложения. Переписка заблокирована.")
+                        .font(.body)
+                        .foregroundStyle(AppTheme.muted)
                     Button(container.isLoggingOut ? "Проверяем…" : "Повторить выход") {
                         Task { await container.logout() }
-                    }.disabled(container.isLoggingOut)
-                }.padding(24)
+                    }
+                    .buttonStyle(LiquidGlassProminentButtonStyle())
+                    .disabled(container.isLoggingOut)
+                }
+                .padding(24)
+                .frame(maxWidth: 420, alignment: .leading)
+                .liquidGlassCard(cornerRadius: 16)
+                .padding(20)
             } else {
             switch sessionStore.state {
             case .authenticated:
@@ -32,6 +46,9 @@ struct ContentView: View {
             }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(AppTheme.background.ignoresSafeArea())
+        .foregroundStyle(AppTheme.text)
         .id(container.configurationRevision)
         .environmentObject(sessionStore)
         .environmentObject(container)

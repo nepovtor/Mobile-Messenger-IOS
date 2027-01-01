@@ -14,6 +14,7 @@ struct DialogueView: View {
 
 @MainActor
 struct LegacyDialogueView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var container: AppContainer
     let chat: ChatListItem
@@ -42,18 +43,27 @@ struct LegacyDialogueView: View {
     }
 
     var body: some View {
-        ZStack {
+        let dayStarts = dayDividerIDs
+        return ZStack {
             ChatWallpaper(isHighContrastDarkActive: isHighContrastDarkActive)
 
             GeometryReader { viewport in
                 ScrollViewReader { proxy in
                     ScrollView {
-                        LazyVStack(spacing: 12) {
+                        LazyVStack(spacing: 10) {
                             if viewModel.isLoadingHistory {
                                 ForEach(0..<5, id: \.self) { index in
                                     MessageSkeletonBubble(isOutgoing: index.isMultiple(of: 2))
                                 }
                             } else {
+                                if viewModel.messages.isEmpty && viewModel.banner == nil {
+                                    ContentUnavailableView(
+                                        "Начните разговор",
+                                        systemImage: "bubble.left.and.bubble.right",
+                                        description: Text("Пока в этом чате нет сообщений.")
+                                    )
+                                    .padding(.vertical, 36)
+                                }
                                 if viewModel.hasMoreHistory, let firstMessage = viewModel.messages.first {
                                     Group {
                                         if viewModel.isLoadingOlderHistory {
@@ -72,6 +82,9 @@ struct LegacyDialogueView: View {
                                 }
 
                                 ForEach(viewModel.messages, id: \.localID) { message in
+                                    if dayStarts.contains(message.localID) {
+                                        dateDivider(for: message.createdAt)
+                                    }
                                     MessageBubbleView(message: message, isGroup: chat.isGroup)
                                         .contextMenu {
                                             if message.isOutgoing && message.deletedAt == nil &&
@@ -151,8 +164,8 @@ struct LegacyDialogueView: View {
                                 Label("Новые сообщения", systemImage: "arrow.down")
                                     .font(.footnote.weight(.semibold))
                                     .padding(.horizontal, 14)
-                                    .frame(height: 36)
-                                    .foregroundStyle(.white)
+                                    .frame(minHeight: 44)
+                                    .foregroundStyle(AppTheme.onAction)
                                     .background(
                                         Capsule(style: .continuous)
                                             .fill(AppTheme.primary)
@@ -300,7 +313,6 @@ struct LegacyDialogueView: View {
         let hasText = !viewModel.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let useHighContrast = isHighContrastDarkActive
         let mediaInnerDarkness = useHighContrast ? 0.10 : 0.03
-        let inputInnerDarkness = useHighContrast ? 0.10 : 0.06
         let toolbarBackground = toolbarBackgroundColor
         return VStack(alignment: .leading, spacing: 8) {
             if let preparedImage {
@@ -328,6 +340,8 @@ struct LegacyDialogueView: View {
                     .disabled(isBusy)
                     .accessibilityLabel("Удалить фото из черновика")
                 }
+                .padding(10)
+                .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 12))
             } else if viewModel.audioDraft != nil {
                 HStack(spacing: 12) {
                     Image(systemName: "waveform")
@@ -344,6 +358,8 @@ struct LegacyDialogueView: View {
                     .disabled(isBusy)
                     .accessibilityLabel("Удалить голосовую запись из черновика")
                 }
+                .padding(10)
+                .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 12))
             }
 
             HStack(alignment: .bottom, spacing: 10) {
@@ -358,7 +374,7 @@ struct LegacyDialogueView: View {
                                 .foregroundStyle(AppTheme.primary.opacity(0.9))
                         }
                     }
-                    .frame(width: 42, height: 42)
+                    .frame(width: 44, height: 44)
                     .liquidGlassCircle(
                         tint: Color.white,
                         secondaryTint: AppTheme.aqua,
@@ -375,7 +391,7 @@ struct LegacyDialogueView: View {
                         } label: {
                             Image(systemName: "trash")
                                 .font(.system(size: 17, weight: .semibold))
-                                .frame(width: 38, height: 38)
+                                .frame(width: 44, height: 44)
                         }
                         .accessibilityLabel("Отменить запись")
 
@@ -396,7 +412,7 @@ struct LegacyDialogueView: View {
                         } label: {
                             Image(systemName: "paperplane.fill")
                                 .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(AppTheme.onAction)
                                 .frame(width: 44, height: 44)
                                 .liquidGlassCircle(
                                     tint: AppTheme.primary,
@@ -408,8 +424,9 @@ struct LegacyDialogueView: View {
                     } else {
                         ZStack(alignment: .topLeading) {
                             if !hasText {
-                                Text("Сообщение")
-                                    .foregroundStyle(.secondary)
+                                Text(preparedImage == nil ? "Сообщение" : "Подпись к фото")
+                                    .foregroundStyle(AppTheme.muted)
+                                    .accessibilityHidden(true)
                                     .padding(.top, 10)
                                     .padding(.leading, 6)
                             }
@@ -417,7 +434,7 @@ struct LegacyDialogueView: View {
                                 .accessibilityLabel(preparedImage == nil ? "Сообщение" : "Подпись к фото")
                                 .disabled(isBusy || viewModel.audioDraft != nil)
                                 .scrollContentBackground(.hidden)
-                                .frame(minHeight: 24, maxHeight: 108)
+                                .frame(minHeight: 44, maxHeight: 120)
                                 .padding(.horizontal, 2)
                                 .onChange(of: viewModel.inputText) {
                                     viewModel.handleInputChanged(viewModel.inputText)
@@ -433,7 +450,7 @@ struct LegacyDialogueView: View {
                             Button(action: sendDraft) {
                                 Image(systemName: "paperplane.fill")
                                     .font(.system(size: 17, weight: .semibold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(AppTheme.onAction)
                                     .frame(width: 44, height: 44)
                                     .liquidGlassCircle(
                                         tint: AppTheme.primary,
@@ -454,7 +471,7 @@ struct LegacyDialogueView: View {
                             } label: {
                                 Image(systemName: "mic.fill")
                                     .font(.system(size: 18, weight: .semibold))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(AppTheme.onAction)
                                     .frame(width: 44, height: 44)
                                     .liquidGlassCircle(
                                         tint: AppTheme.primary,
@@ -468,15 +485,14 @@ struct LegacyDialogueView: View {
                         }
                     }
                 }
-                .padding(.leading, 14)
-                .padding(.trailing, 8)
-                .padding(.vertical, 8)
-                .liquidGlassCard(
-                    cornerRadius: 16,
-                    tint: .white,
-                    secondaryTint: AppTheme.aqua,
-                    innerDarkness: inputInnerDarkness
-                )
+                .padding(.leading, 12)
+                .padding(.trailing, 5)
+                .padding(.vertical, 4)
+                .background(AppTheme.control, in: RoundedRectangle(cornerRadius: 16))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16)
+                        .strokeBorder(isHighContrastDarkActive ? AppTheme.text : AppTheme.controlBorder, lineWidth: 1)
+                }
             }
         }
         .padding(.horizontal, 12)
@@ -556,7 +572,7 @@ struct LegacyDialogueView: View {
         Task { @MainActor in
             await Task.yield()
 
-            if animated {
+            if animated && !reduceMotion {
                 withAnimation(.easeOut(duration: 0.24)) {
                     proxy.scrollTo(ChatScrollTarget.bottom, anchor: .bottom)
                 }
@@ -608,12 +624,35 @@ struct LegacyDialogueView: View {
         }
     }
 
-    private var toolbarBackgroundColor: Color {
-        Color(uiColor: .systemBackground)
+    private var toolbarBackgroundColor: Color { AppTheme.sidebar }
+    private var toolbarDividerColor: Color { AppTheme.border }
+
+    private var dayDividerIDs: Set<UUID> {
+        var previous: Date?
+        var starts: Set<UUID> = []
+        for message in viewModel.messages {
+            if let previous, Calendar.current.isDate(previous, inSameDayAs: message.createdAt) {
+                // Existing day; only the first row gets a date marker.
+            } else {
+                starts.insert(message.localID)
+            }
+            previous = message.createdAt
+        }
+        return starts
     }
 
-    private var toolbarDividerColor: Color {
-        Color(uiColor: .separator).opacity(0.45)
+    private func dateDivider(for date: Date) -> some View {
+        HStack(spacing: 10) {
+            Rectangle().fill(AppTheme.border).frame(height: 0.5)
+            Text(date.formatted(.dateTime.day().month(.abbreviated).year()))
+                .font(.caption.weight(.medium))
+                .foregroundStyle(AppTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Rectangle().fill(AppTheme.border).frame(height: 0.5)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
     }
 
     private var isHighContrastDarkActive: Bool {
@@ -622,108 +661,64 @@ struct LegacyDialogueView: View {
 }
 
 private struct NetworkStatusIndicator: View {
-    @Environment(\.colorScheme) private var colorScheme
     let isOnline: Bool
 
     var body: some View {
-        Circle()
-            .fill(isOnline ? AppTheme.mint : AppTheme.amber)
-            .frame(width: 10, height: 10)
-            .overlay {
-                Circle()
-                    .stroke(borderColor, lineWidth: 1)
-            }
+        Image(systemName: isOnline ? "wifi" : "wifi.slash")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(isOnline ? AppTheme.successInk : AppTheme.warningInk)
             .accessibilityLabel(isOnline ? "Сеть доступна" : "Нет сети")
-            .accessibilityHint("Индикатор состояния сети")
-    }
-
-    private var borderColor: Color {
-        colorScheme == .dark ? Color.black.opacity(0.35) : Color.white.opacity(0.9)
     }
 }
 
 private struct ChatHeaderView: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @EnvironmentObject private var container: AppContainer
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     let chat: ChatListItem
 
     var body: some View {
-        HStack(spacing: 10) {
-            ZStack {
-                if chat.isGroup {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(AppTheme.primary)
-
-                    Image(systemName: "person.3.fill")
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(.white)
-                } else {
-                    Circle()
-                        .fill(avatarBackgroundColor)
-
-                    Text(chat.initials)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(avatarTextColor)
-                }
+        HStack(spacing: 9) {
+            if !dynamicTypeSize.isAccessibilitySize {
+                BackforthAvatar(initials: chat.initials, isGroup: chat.isGroup, size: 34)
             }
-            .frame(width: 32, height: 32)
-
-            VStack(spacing: 2) {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(chat.title)
                     .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(AppTheme.text)
                     .lineLimit(1)
-
-                Text(subtitle)
+                Text(chat.isGroup ? chat.participantsSummary ?? "\(chat.participantCount) участников" : "Личный чат")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.muted)
                     .lineLimit(1)
             }
         }
-    }
-
-    private var subtitle: String {
-        if chat.isGroup {
-            return chat.participantsSummary ?? "\(chat.participantCount) участников"
-        }
-        return "Личный чат"
-    }
-
-    private var avatarBackgroundColor: Color {
-        if isHighContrastDarkActive {
-            return Color.blue.opacity(0.24)
-        }
-        return AppTheme.primary.opacity(0.14)
-    }
-
-    private var avatarTextColor: Color {
-        isHighContrastDarkActive ? .white : AppTheme.primary.opacity(0.9)
-    }
-
-    private var isHighContrastDarkActive: Bool {
-        colorScheme == .dark && container.highContrastDarkMode
+        .accessibilityElement(children: .combine)
     }
 }
 
 private struct MessageBubbleView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var container: AppContainer
     let message: Message
     let isGroup: Bool
 
     var body: some View {
-        VStack(alignment: message.isOutgoing ? .trailing : .leading, spacing: 6) {
+        VStack(alignment: message.isOutgoing ? .trailing : .leading, spacing: 4) {
             if isGroup && !message.isOutgoing {
                 Text(message.authorName)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(AppTheme.primary.opacity(0.9))
+                    .foregroundStyle(AppTheme.infoInk)
                     .padding(.horizontal, 6)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                if let repliedTo = message.repliedTo {
-                    Text("Ответ на сообщение \(repliedTo.messageID.uuidString.prefix(4))…")
-                        .font(.caption)
-                        .foregroundStyle(replyTextColor)
+            VStack(alignment: .trailing, spacing: 8) {
+                if message.repliedTo != nil {
+                    Label("Ответ на сообщение", systemImage: "arrowshape.turn.up.left")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(AppTheme.messageMetadata)
+                        .padding(8)
+                        .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 8))
                 }
 
                 if let imageAttachment = message.attachments.first(where: { $0.kind == .image }) {
@@ -738,71 +733,45 @@ private struct MessageBubbleView: View {
                 }
                 if !message.text.isEmpty || message.kind == .text {
                     Text(message.text)
-                        .foregroundStyle(message.isOutgoing ? .white : .primary)
+                        .font(.body)
+                        .foregroundStyle(AppTheme.text)
                         .multilineTextAlignment(.leading)
                         .italic(message.deletedAt != nil)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(bubbleBackground)
-            .overlay {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .stroke(borderColor, lineWidth: 1)
-            }
 
-            HStack(spacing: 6) {
-                Text(message.createdAt, style: .time)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                if message.editedAt != nil {
-                    Text("изменено")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                }
-                if message.isOutgoing {
-                    MessageStatusView(status: message.status)
-                }
+                metadata
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 13)
+            .padding(.vertical, 10)
+            .background(message.isOutgoing ? AppTheme.outgoing : AppTheme.incoming,
+                        in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(isHighContrastDarkActive ? AppTheme.controlBorder : AppTheme.border,
+                                  lineWidth: 0.7)
+            }
         }
         .frame(maxWidth: .infinity, alignment: message.isOutgoing ? .trailing : .leading)
-        .padding(message.isOutgoing ? .leading : .trailing, 54)
-        .transition(
-            .asymmetric(
-                insertion: .move(edge: message.isOutgoing ? .trailing : .leading).combined(with: .opacity),
-                removal: .opacity
-            )
-        )
+        .padding(message.isOutgoing ? .leading : .trailing, dynamicTypeSize.isAccessibilitySize ? 12 : 48)
+        .transition(reduceMotion ? .identity : .opacity)
     }
 
-    private var bubbleBackground: some View {
-        RoundedRectangle(cornerRadius: 16, style: .continuous)
-            .fill(message.isOutgoing ? AppTheme.primary : incomingBubbleBackgroundColor)
-    }
-
-    private var borderColor: Color {
-        if message.isOutgoing {
-            return Color.white.opacity(0.16)
+    private var metadata: some View {
+        HStack(spacing: 5) {
+            Text(message.createdAt, style: .time)
+                .monospacedDigit()
+            if message.editedAt != nil {
+                Text("изменено")
+            }
+            if message.isOutgoing {
+                MessageStatusView(status: message.status)
+            }
         }
-        if isHighContrastDarkActive {
-            return Color.white.opacity(0.12)
-        }
-        return Color(uiColor: .separator).opacity(0.35)
-    }
-
-    private var replyTextColor: AnyShapeStyle {
-        if message.isOutgoing {
-            return AnyShapeStyle(Color.white.opacity(0.85))
-        }
-        return AnyShapeStyle(.secondary)
-    }
-
-    private var incomingBubbleBackgroundColor: Color {
-        if isHighContrastDarkActive {
-            return Color(uiColor: .secondarySystemBackground)
-        }
-        return Color(uiColor: .secondarySystemGroupedBackground)
+        .font(.caption2)
+        .foregroundStyle(AppTheme.messageMetadata)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
     }
 
     private var isHighContrastDarkActive: Bool {
@@ -821,21 +790,34 @@ private struct MessageAttachmentImageView: View {
                let localImage = UIImage(contentsOfFile: localPath.path) {
                 Image(uiImage: localImage)
                     .resizable()
-                    .scaledToFill()
+                    .scaledToFit()
             } else if let imageURL = attachment.url {
-                AsyncImage(url: imageURL) { image in
-                    image
-                        .resizable()
-                        .scaledToFill()
-                } placeholder: {
-                    placeholder
+                AsyncImage(url: imageURL) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFit()
+                    case .failure:
+                        unavailable
+                    case .empty:
+                        placeholder
+                    @unknown default:
+                        unavailable
+                    }
                 }
             } else {
-                placeholder
+                unavailable
             }
         }
         .frame(maxWidth: 240, maxHeight: 240)
         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    }
+
+    private var unavailable: some View {
+        Label("Фото недоступно", systemImage: "photo")
+            .font(.footnote)
+            .foregroundStyle(AppTheme.muted)
+            .padding(16)
+            .background(AppTheme.raised, in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var placeholder: some View {
@@ -850,7 +832,7 @@ private struct MessageAttachmentImageView: View {
         if isHighContrastDarkActive {
             return Color(uiColor: .secondarySystemBackground)
         }
-        return Color.white.opacity(0.28)
+        return AppTheme.raised
     }
 
     private var isHighContrastDarkActive: Bool {
@@ -890,7 +872,7 @@ private struct MessageSkeletonBubble: View {
         if isHighContrastDarkActive {
             return Color(uiColor: .secondarySystemBackground)
         }
-        return Color(uiColor: .separator).opacity(0.35)
+        return isOutgoing ? AppTheme.outgoing : AppTheme.incoming
     }
 
     private var isHighContrastDarkActive: Bool {
@@ -1182,11 +1164,11 @@ private struct VoiceMessageAttachmentView: View {
             } label: {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(isOutgoing ? Color.white : AppTheme.primary)
-                    .frame(width: 42, height: 42)
+                    .foregroundStyle(AppTheme.onAction)
+                    .frame(width: 44, height: 44)
                     .background(
                         Circle()
-                            .fill(isOutgoing ? Color.white.opacity(0.18) : AppTheme.primary.opacity(0.12))
+                            .fill(AppTheme.primary)
                     )
             }
             .buttonStyle(.plain)
@@ -1198,17 +1180,17 @@ private struct VoiceMessageAttachmentView: View {
                     value: player.elapsed,
                     total: max(player.duration, 1)
                 )
-                .tint(isOutgoing ? .white : AppTheme.primary)
+                .tint(AppTheme.primary)
 
                 HStack {
                     Image(systemName: "waveform")
                     Text(player.timeLabel)
                         .font(.caption.monospacedDigit())
                 }
-                .foregroundStyle(isOutgoing ? Color.white.opacity(0.86) : Color.secondary)
+                .foregroundStyle(AppTheme.messageMetadata)
             }
         }
-        .frame(minWidth: 210, maxWidth: 260)
+        .frame(maxWidth: 260)
         .onDisappear { player.stop() }
     }
 }

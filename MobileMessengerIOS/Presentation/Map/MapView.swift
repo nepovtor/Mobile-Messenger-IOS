@@ -4,6 +4,7 @@ import MapKit
 struct MapView: View {
     @EnvironmentObject private var sessionStore: SessionStore
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @StateObject private var viewModel: MapViewModel
     @StateObject private var permissionManager = LocationPermissionManager()
     @State private var mapPosition: MapCameraPosition
@@ -22,24 +23,25 @@ struct MapView: View {
 
     var body: some View {
         NavigationStack {
-            ZStack(alignment: .bottom) {
-                mapContent
-
-                if let marker = viewModel.selectedMarker {
-                    MapLocationDetailCard(
-                        marker: marker,
-                        isOpeningChat: viewModel.openingChatPhone == marker.phone
-                    ) {
-                        Task {
-                            if let chat = await viewModel.openChat(for: marker) {
-                                openedChat = chat
+            mapContent
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    if let marker = viewModel.selectedMarker {
+                        MapLocationDetailCard(
+                            marker: marker,
+                            isOpeningChat: viewModel.openingChatPhone == marker.phone,
+                            onDismiss: { viewModel.selectedMarker = nil }
+                        ) {
+                            Task {
+                                if let chat = await viewModel.openChat(for: marker) {
+                                    openedChat = chat
+                                }
                             }
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(AppTheme.background)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 16)
                 }
-            }
             .navigationTitle("Карта")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $openedChat) { chat in
@@ -84,57 +86,33 @@ struct MapView: View {
         }
     }
 
+    @ViewBuilder
     private var mapContent: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            ScrollView { mapLayout }
+        } else {
+            mapLayout
+        }
+    }
+
+    private var mapLayout: some View {
         VStack(spacing: 14) {
             MapPrivacyCard()
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
 
-            HStack(spacing: 12) {
-                Button {
-                    Task {
-                        await viewModel.shareMyLocation(using: permissionManager)
-                    }
-                } label: {
-                    HStack {
-                        if viewModel.isSharing {
-                            ProgressView()
-                                .tint(.white)
-                        }
-                        Label(
-                            viewModel.myLocationShare.sharingEnabled ? "Обновить" : "Поделиться",
-                            systemImage: "location.fill"
-                        )
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(
-                    LiquidGlassProminentButtonStyle(
-                        tint: AppTheme.primary,
-                        secondaryTint: AppTheme.aqua
-                    )
-                )
-                .disabled(viewModel.isSharing)
-
-                Button("Остановить") {
-                    Task {
-                        await viewModel.stopSharing(using: permissionManager)
-                    }
-                }
-                .buttonStyle(
-                    LiquidGlassSecondaryButtonStyle(
-                        tint: .white,
-                        secondaryTint: AppTheme.coral
-                    )
-                )
-                .disabled(!viewModel.myLocationShare.sharingEnabled || viewModel.isStoppingShare)
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(spacing: 8) { locationActions }
+                    .padding(.horizontal, 16)
+            } else {
+                HStack(spacing: 10) { locationActions }
+                    .padding(.horizontal, 16)
             }
-            .padding(.horizontal, 16)
 
             if let authorizationMessage = permissionManager.authorizationMessage() {
                 Text(authorizationMessage)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AppTheme.muted)
                     .padding(.horizontal, 16)
             }
 
@@ -147,11 +125,13 @@ struct MapView: View {
                     if let updatedAt = viewModel.lastLocationUpdateAt {
                         Text(updatedAt, style: .relative)
                             .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(AppTheme.muted)
                     }
                 }
                 Spacer()
             }
+            .padding(12)
+            .background(AppTheme.surface, in: RoundedRectangle(cornerRadius: 12))
             .padding(.horizontal, 16)
 
             ZStack {
@@ -179,10 +159,10 @@ struct MapView: View {
                         }
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .stroke(Color.white.opacity(0.28), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(AppTheme.controlBorder, lineWidth: 1)
                 }
                 .onAppear {
                     syncMapPosition()
@@ -192,15 +172,27 @@ struct MapView: View {
                 }
 
                 if viewModel.contactLocations.isEmpty && !viewModel.isLoading {
-                    ContentUnavailableView(
-                        "Геолокация не передаётся",
-                        systemImage: "mappin.slash",
-                        description: Text(viewModel.emptyStateMessage)
-                    )
+                    VStack(spacing: 8) {
+                        Image(systemName: "mappin.slash")
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(AppTheme.muted)
+                            .accessibilityHidden(true)
+                        Text("Геолокация не передаётся")
+                            .font(.headline)
+                        Text(viewModel.emptyStateMessage)
+                            .font(.footnote)
+                            .foregroundStyle(AppTheme.muted)
+                            .multilineTextAlignment(.center)
+                    }
+                    .padding(16)
+                    .frame(maxWidth: 280)
+                    .liquidGlassCard(cornerRadius: 14)
+                    .padding(16)
+                    .allowsHitTesting(false)
                 }
             }
             .padding(.horizontal, 16)
-            .frame(maxHeight: .infinity)
+            .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? 320 : 120, maxHeight: .infinity)
         }
         .background(
             LiquidGlassBackground(
@@ -209,6 +201,47 @@ struct MapView: View {
                 tertiaryAccent: AppTheme.mint
             )
         )
+    }
+
+    @ViewBuilder
+    private var locationActions: some View {
+        Button {
+            Task {
+                await viewModel.shareMyLocation(using: permissionManager)
+            }
+        } label: {
+            HStack {
+                if viewModel.isSharing {
+                    ProgressView()
+                        .tint(AppTheme.onAction)
+                }
+                Label(
+                    viewModel.myLocationShare.sharingEnabled ? "Обновить" : "Поделиться",
+                    systemImage: "location.fill"
+                )
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(
+            LiquidGlassProminentButtonStyle(
+                tint: AppTheme.primary,
+                secondaryTint: AppTheme.aqua
+            )
+        )
+        .disabled(viewModel.isSharing)
+
+        Button("Остановить") {
+            Task {
+                await viewModel.stopSharing(using: permissionManager)
+            }
+        }
+        .buttonStyle(
+            LiquidGlassSecondaryButtonStyle(
+                tint: .white,
+                secondaryTint: AppTheme.coral
+            )
+        )
+        .disabled(!viewModel.myLocationShare.sharingEnabled || viewModel.isStoppingShare)
     }
 
     private func syncMapPosition() {
