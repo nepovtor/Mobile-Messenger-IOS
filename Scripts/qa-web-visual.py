@@ -168,10 +168,10 @@ class FixtureBackend:
             if selected:
                 if method == "PATCH":
                     selected["text"] = (request.post_data_json or {}).get("text")
-                    selected["editedAt"] = timestamp()
+                    selected["editedAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
                 else:
                     selected["text"] = "Сообщение удалено"
-                    selected["deletedAt"] = timestamp()
+                    selected["deletedAt"] = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
                 return self.respond(route, selected)
             return self.respond(route, {"message": "Not found"}, 404)
         if re.fullmatch(r"/chats/[^/]+/messages/[^/]+/read", path):
@@ -413,6 +413,31 @@ def chat_flow(page, backend, root, prefix, width, findings, measurements, sample
         assert len(retries) == 2 and retries[0] == retries[1], "retry did not reuse original message key"
         expect(page.get_by_text(FAILED, exact=True).last).to_be_visible()
         screenshot(page, root, prefix + "-send-retried")
+        history = page.locator('[aria-label="История сообщений"]')
+        def actions_for(text):
+            return history.get_by_text(text, exact=True).locator("..").get_by_role("button", name=re.compile("Действия с сообщением", re.I))
+        action = actions_for(FAILED)
+        action.click()
+        expect(action).to_have_attribute("aria-expanded", "true")
+        page.keyboard.press("Escape")
+        expect(action).to_have_attribute("aria-expanded", "false")
+        expect(action).to_be_focused()
+        action.click()
+        visible_button(page, re.compile("^Изменить$", re.I)).click()
+        editor = page.get_by_label(re.compile("Изменить текст сообщения", re.I)).first
+        expect(editor).to_be_focused()
+        editor.fill("Исправленный вариант")
+        visible_button(page, re.compile("^Сохранить$", re.I)).click()
+        expect(history.get_by_text("Исправленный вариант", exact=True)).to_be_visible()
+        assert any(m["id"] == retries[-1] and m["text"] == "Исправленный вариант" for m in backend.messages), "message edit wasn't persisted"
+        actions_for("Исправленный вариант").click()
+        visible_button(page, re.compile("^Удалить$", re.I)).click()
+        # Some designs present a separate accessible confirmation step.
+        confirmation = page.get_by_role("dialog")
+        if confirmation.count() and confirmation.first.is_visible():
+            confirmation.get_by_role("button", name=re.compile("^Удалить$", re.I)).click()
+        expect(history.get_by_text("Сообщение удалено", exact=True).last).to_be_visible()
+        assert any(m["id"] == retries[-1] and m["deletedAt"] for m in backend.messages), "message delete wasn't persisted"
     if width < 768:
         visible_button(page, re.compile("Назад|К чатам|Вернуться к чатам", re.I)).click()
         expect(search).to_be_visible()

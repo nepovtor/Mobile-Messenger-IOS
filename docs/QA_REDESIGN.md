@@ -44,7 +44,8 @@ and unbroken messages. It verifies:
   screenshots as well, because bounding box checks do not prove design quality.
 - In dark 390/1440 cases: Shift+Enter creates a line break; Enter submits;
   simulated server rejection exposes retry; retry uses the original
-  idempotency key and acknowledges delivery.
+  idempotency key and acknowledges delivery. Verify keyboard Escape returns
+  focus from message actions, then edit and delete the same persisted message.
 - Sampled effective text contrast for visible login/input and conversation text
   (normal text 4.5:1, large text 3:1). These samples cannot replace an
   accessibility audit of gradients, focus/disabled states and every screen.
