@@ -13,7 +13,7 @@ export function ChatList({
   isLoading: boolean;
   onSelect: (chatId: string) => void;
 }) {
-  if (isLoading) {
+  if (isLoading && chats.length === 0) {
     return (
       <div className="space-y-1 px-2 py-2">
         {Array.from({ length: 6 }).map((_, index) => (

@@ -23,6 +23,7 @@ export class RealtimeClient {
   private socket: WebSocket | null = null;
   private reconnectTimer: number | null = null;
   private shouldReconnect = false;
+  private authenticated = false;
   private retryCount = 0;
   private handlers: RealtimeHandlers;
 
@@ -32,28 +33,38 @@ export class RealtimeClient {
 
   connect() {
     this.shouldReconnect = true;
-    this.openSocket();
+    if (!this.socket && this.reconnectTimer === null) {
+      this.openSocket();
+    }
   }
 
-  disconnect(manual = true) {
-    this.shouldReconnect = !manual;
-    if (this.reconnectTimer) {
+  reconnect() {
+    this.disconnect();
+    this.connect();
+  }
+
+  disconnect() {
+    this.shouldReconnect = false;
+    this.authenticated = false;
+    if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
     if (this.socket) {
       const socket = this.socket;
       this.socket = null;
-      socket.close(1000, manual ? "logout" : "disconnect");
+      socket.close(1000, "disconnect");
     }
-    if (manual) {
-      this.retryCount = 0;
-      this.handlers.onConnectionStateChange?.("disconnected");
-    }
+    this.retryCount = 0;
+    this.handlers.onConnectionStateChange?.("disconnected");
   }
 
   sendEvent(event: string, data: unknown) {
-    if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
+    if (
+      !this.socket ||
+      !this.authenticated ||
+      this.socket.readyState !== WebSocket.OPEN
+    ) {
       throw new Error("WebSocket disconnected");
     }
 
@@ -72,21 +83,21 @@ export class RealtimeClient {
       url.searchParams.set("token", legacyAccessToken);
     }
 
+    this.authenticated = false;
     const socket = new WebSocket(url.toString());
     this.socket = socket;
 
-    socket.onopen = () => {
-      this.retryCount = 0;
-    };
-
     socket.onmessage = (message) => {
+      if (this.socket !== socket) return;
       try {
         const envelope = JSON.parse(message.data) as RealtimeEnvelope;
         if (envelope.event === "connection.ready") {
+          this.authenticated = true;
+          this.retryCount = 0;
           this.handlers.onConnectionStateChange?.("connected");
           return;
         }
-        this.handlers.onEvent?.(envelope);
+        if (this.authenticated) this.handlers.onEvent?.(envelope);
       } catch {
         this.handlers.onConnectionStateChange?.(
           "failed",
@@ -96,6 +107,8 @@ export class RealtimeClient {
     };
 
     socket.onerror = () => {
+      if (this.socket !== socket) return;
+      this.authenticated = false;
       this.handlers.onConnectionStateChange?.(
         "failed",
         "Realtime connection failed.",
@@ -103,6 +116,9 @@ export class RealtimeClient {
     };
 
     socket.onclose = (event) => {
+      if (this.socket !== socket) return;
+      this.socket = null;
+      this.authenticated = false;
       if (!this.shouldReconnect) {
         this.handlers.onConnectionStateChange?.("disconnected");
         return;
@@ -123,7 +139,10 @@ export class RealtimeClient {
         this.retryCount,
       );
       const delay = Math.min(1000 * 2 ** (this.retryCount - 1), 10000);
-      this.reconnectTimer = window.setTimeout(() => this.openSocket(), delay);
+      this.reconnectTimer = window.setTimeout(() => {
+        this.reconnectTimer = null;
+        if (this.shouldReconnect && !this.socket) this.openSocket();
+      }, delay);
     };
   }
 }

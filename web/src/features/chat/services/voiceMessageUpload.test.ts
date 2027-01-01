@@ -59,8 +59,17 @@ describe("voiceMessageUpload", () => {
       }),
     ).resolves.toEqual(sentMessage);
 
-    expect(upload).toHaveBeenCalledWith(expect.any(Blob), "audio/mp4");
-    expect(send).toHaveBeenCalledWith("chat-1", "media-1", "client-1");
+    expect(upload).toHaveBeenCalledWith(
+      expect.any(Blob),
+      "audio/mp4",
+      undefined,
+    );
+    expect(send).toHaveBeenCalledWith(
+      "chat-1",
+      "media-1",
+      "client-1",
+      undefined,
+    );
     expect(upload.mock.invocationCallOrder[0]).toBeLessThan(
       send.mock.invocationCallOrder[0]!,
     );

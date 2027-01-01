@@ -15,8 +15,8 @@ export type UploadedVoiceMedia = {
 };
 
 export const chatApi = {
-  getChats() {
-    return httpRequest<ChatSummary[]>(apiPath("listChats"));
+  getChats(signal?: AbortSignal) {
+    return httpRequest<ChatSummary[]>(apiPath("listChats"), { signal });
   },
   createChat(title: string, participantContacts: string[]) {
     return httpRequest<ChatSummary>(apiPath("createChat"), {
@@ -27,14 +27,21 @@ export const chatApi = {
       }),
     });
   },
-  getMessages(chatId: string) {
+  getMessages(chatId: string, signal?: AbortSignal) {
     return httpRequest<Message[]>(
       `${apiPath("listMessages", { chatID: chatId })}?limit=100`,
+      { signal },
     );
   },
-  sendMessageREST(chatId: string, text: string, clientMessageId: string) {
+  sendMessageREST(
+    chatId: string,
+    text: string,
+    clientMessageId: string,
+    signal?: AbortSignal,
+  ) {
     return httpRequest<Message>(apiPath("sendMessage", { chatID: chatId }), {
       method: "POST",
+      signal,
       body: JSON.stringify({
         messageID: clientMessageId,
         kind: "text",
@@ -48,7 +55,7 @@ export const chatApi = {
       body: JSON.stringify({ mimeType, sizeBytes }),
     });
   },
-  uploadVoice(recording: Blob, mimeType: string) {
+  uploadVoice(recording: Blob, mimeType: string, signal?: AbortSignal) {
     return httpRequest<UploadedVoiceMedia>(apiPath("uploadVoiceMedia"), {
       method: "POST",
       headers: {
@@ -56,6 +63,7 @@ export const chatApi = {
       },
       body: recording,
       timeoutMs: 60_000,
+      signal,
     });
   },
   async uploadMedia(uploadURL: string, data: Blob, mimeType: string) {
@@ -86,9 +94,11 @@ export const chatApi = {
     chatId: string,
     mediaId: string,
     clientMessageId: string,
+    signal?: AbortSignal,
   ) {
     return httpRequest<Message>(apiPath("sendMessage", { chatID: chatId }), {
       method: "POST",
+      signal,
       body: JSON.stringify({
         messageID: clientMessageId,
         kind: "audio",
@@ -96,19 +106,25 @@ export const chatApi = {
       }),
     });
   },
-  updateMessage(chatId: string, messageId: string, text: string) {
+  updateMessage(
+    chatId: string,
+    messageId: string,
+    text: string,
+    signal?: AbortSignal,
+  ) {
     return httpRequest<Message>(
       apiPath("updateMessage", { chatID: chatId, messageID: messageId }),
       {
         method: "PATCH",
+        signal,
         body: JSON.stringify({ text }),
       },
     );
   },
-  deleteMessage(chatId: string, messageId: string) {
+  deleteMessage(chatId: string, messageId: string, signal?: AbortSignal) {
     return httpRequest<Message>(
       apiPath("deleteMessage", { chatID: chatId, messageID: messageId }),
-      { method: "DELETE" },
+      { method: "DELETE", signal },
     );
   },
   markRead(chatId: string, messageId: string) {

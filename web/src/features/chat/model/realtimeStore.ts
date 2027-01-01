@@ -24,7 +24,7 @@ export const realtimeStore = create<RealtimeStore>((set, get) => ({
   connectionState: "disconnected",
   lastError: null,
   connect: (onEvent) => {
-    get().client?.disconnect(true);
+    get().client?.disconnect();
 
     const client = new RealtimeClient({
       onConnectionStateChange: (connectionState, reason) => {
@@ -43,7 +43,7 @@ export const realtimeStore = create<RealtimeStore>((set, get) => ({
     client.connect();
   },
   disconnect: () => {
-    get().client?.disconnect(true);
+    get().client?.disconnect();
     set({ connectionState: "disconnected", client: null });
   },
   reconnect: () => {
@@ -51,13 +51,17 @@ export const realtimeStore = create<RealtimeStore>((set, get) => ({
     if (!client) {
       return;
     }
-    client.disconnect(false);
+    client.reconnect();
   },
   sendEvent: (event, data) => {
-    get().client?.sendEvent(event, data);
+    const client = get().client;
+    if (!client || get().connectionState !== "connected") {
+      throw new Error("Realtime disconnected");
+    }
+    client.sendEvent(event, data);
   },
   clear: () => {
-    get().client?.disconnect(true);
+    get().client?.disconnect();
     set({
       client: null,
       connectionState: "disconnected",

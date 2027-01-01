@@ -48,7 +48,7 @@ export function ChatPanel({
     chat.typingParticipants.length > 0
       ? `${chat.typingParticipants.join(", ")} печатает...`
       : isDirectChat
-        ? "онлайн"
+        ? "Личный чат"
         : `${chat.participantCount} участников`;
 
   return (

@@ -6,7 +6,9 @@ export async function deliverTextMessage(input: {
   chatId: string;
   text: string;
   clientMessageId: string;
+  signal?: AbortSignal;
 }): Promise<Message | null> {
+  if (input.signal?.aborted) throw new DOMException("Cancelled", "AbortError");
   try {
     realtimeStore.getState().sendEvent("message.send", {
       chatID: input.chatId,
@@ -20,6 +22,7 @@ export async function deliverTextMessage(input: {
       input.chatId,
       input.text,
       input.clientMessageId,
+      input.signal,
     );
   }
 }

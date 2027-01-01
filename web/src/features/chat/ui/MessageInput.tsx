@@ -54,6 +54,7 @@ export function MessageInput({
   const [value, setValue] = useState("");
   const [isSending, setSending] = useState(false);
   const [isRecording, setRecording] = useState(false);
+  const [isStartingRecording, setStartingRecording] = useState(false);
   const [isUploadingVoice, setUploadingVoice] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const typingTimeoutRef = useRef<number | null>(null);
@@ -63,6 +64,14 @@ export function MessageInput({
   const recordingStreamRef = useRef<MediaStream | null>(null);
   const recordingChunksRef = useRef<BlobPart[]>([]);
   const recordingCancelledRef = useRef(false);
+  const mountedRef = useRef(true);
+  const startingRecordingRef = useRef(false);
+  const sendingRef = useRef(false);
+  const typingActiveRef = useRef(false);
+  const typingStopRef = useRef(onTypingStop);
+  useEffect(() => {
+    typingStopRef.current = onTypingStop;
+  }, [onTypingStop]);
 
   useEffect(() => {
     const element = textareaRef.current;
@@ -74,48 +83,66 @@ export function MessageInput({
     element.style.height = `${Math.min(element.scrollHeight, 132)}px`;
   }, [value]);
 
-  useEffect(
-    () => () => {
-      if (typingTimeoutRef.current) {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      recordingCancelledRef.current = true;
+      if (typingTimeoutRef.current !== null) {
         window.clearTimeout(typingTimeoutRef.current);
+        typingTimeoutRef.current = null;
       }
-      if (recordingTimerRef.current) {
+      if (typingActiveRef.current) {
+        typingActiveRef.current = false;
+        typingStopRef.current();
+      }
+      if (recordingTimerRef.current !== null) {
         window.clearInterval(recordingTimerRef.current);
+        recordingTimerRef.current = null;
       }
 
       const recorder = recorderRef.current;
-      if (recorder && recorder.state !== "inactive") {
+      if (recorder) {
         recorder.onstop = null;
-        recorder.stop();
+        recorder.ondataavailable = null;
+        recorder.onerror = null;
+        if (recorder.state !== "inactive") recorder.stop();
       }
+      recordingChunksRef.current = [];
       recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
-    },
-    [],
-  );
-
-  const queueTypingStop = () => {
-    if (typingTimeoutRef.current) {
-      window.clearTimeout(typingTimeoutRef.current);
-    }
-
-    typingTimeoutRef.current = window.setTimeout(() => {
-      onTypingStop();
-    }, 1200);
-  };
+    };
+  }, []);
 
   const clearTyping = () => {
-    if (typingTimeoutRef.current) {
+    if (typingTimeoutRef.current !== null) {
+      window.clearTimeout(typingTimeoutRef.current);
+      typingTimeoutRef.current = null;
+    }
+    if (typingActiveRef.current) {
+      typingActiveRef.current = false;
+      onTypingStop();
+    }
+  };
+
+  const queueTypingStop = () => {
+    if (typingTimeoutRef.current !== null) {
       window.clearTimeout(typingTimeoutRef.current);
     }
-    onTypingStop();
+    typingTimeoutRef.current = window.setTimeout(clearTyping, 1200);
   };
 
   const submit = async () => {
     const text = value.trim();
-    if (!text || isSending || isRecording || isUploadingVoice) {
+    if (
+      !text ||
+      sendingRef.current ||
+      startingRecordingRef.current ||
+      isRecording ||
+      isUploadingVoice
+    )
       return;
-    }
 
+    sendingRef.current = true;
     setSending(true);
     setValue("");
     clearTyping();
@@ -123,9 +150,17 @@ export function MessageInput({
     try {
       await onSend(text);
     } catch {
-      void 0;
+      if (mountedRef.current) {
+        setValue((current) => current || text);
+        toastStore.getState().showToast({
+          tone: "danger",
+          title: "Сообщение",
+          message: "Не удалось отправить сообщение. Попробуйте ещё раз.",
+        });
+      }
     } finally {
-      setSending(false);
+      sendingRef.current = false;
+      if (mountedRef.current) setSending(false);
     }
   };
 
@@ -139,9 +174,16 @@ export function MessageInput({
   };
 
   const startRecording = async () => {
-    if (isSending || isRecording || isUploadingVoice) {
+    if (
+      sendingRef.current ||
+      startingRecordingRef.current ||
+      isRecording ||
+      isUploadingVoice
+    ) {
       return;
     }
+    startingRecordingRef.current = true;
+    setStartingRecording(true);
 
     try {
       const mimeType = selectVoiceRecorderMimeType();
@@ -159,12 +201,18 @@ export function MessageInput({
           noiseSuppression: true,
         },
       });
+      // Permission prompts can outlive the room. Release a late stream
+      // immediately; never record or send it from an unmounted composer.
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      recordingStreamRef.current = stream;
       const recorder = new MediaRecorder(stream, {
         mimeType,
         audioBitsPerSecond: 64_000,
       });
 
-      recordingStreamRef.current = stream;
       recorderRef.current = recorder;
       recordingChunksRef.current = [];
       recordingCancelledRef.current = false;
@@ -176,7 +224,9 @@ export function MessageInput({
         }
       };
       recorder.onerror = () => {
+        recordingCancelledRef.current = true;
         finishRecorder(true);
+        if (!mountedRef.current) return;
         toastStore.getState().showToast({
           tone: "danger",
           title: "Голосовое сообщение",
@@ -191,6 +241,7 @@ export function MessageInput({
         stream.getTracks().forEach((track) => track.stop());
         recordingStreamRef.current = null;
         recorderRef.current = null;
+        if (!mountedRef.current) return;
         setRecording(false);
 
         if (recordingCancelledRef.current) {
@@ -209,6 +260,7 @@ export function MessageInput({
         setUploadingVoice(true);
         void onSendVoice(recording)
           .catch((error: unknown) => {
+            if (!mountedRef.current) return;
             toastStore.getState().showToast({
               tone: "danger",
               title: "Голосовое сообщение",
@@ -216,6 +268,7 @@ export function MessageInput({
             });
           })
           .finally(() => {
+            if (!mountedRef.current) return;
             setUploadingVoice(false);
             setRecordingSeconds(0);
           });
@@ -223,25 +276,34 @@ export function MessageInput({
 
       recorder.start(250);
       setRecording(true);
+      const startedAt = Date.now();
       recordingTimerRef.current = window.setInterval(() => {
-        setRecordingSeconds((current) => {
-          const next = Math.min(current + 1, MAX_RECORDING_SECONDS);
-          if (next >= MAX_RECORDING_SECONDS && recorder.state === "recording") {
-            recorder.stop();
-          }
-          return next;
-        });
+        const seconds = Math.min(
+          Math.floor((Date.now() - startedAt) / 1000),
+          MAX_RECORDING_SECONDS,
+        );
+        setRecordingSeconds(seconds);
+        if (
+          seconds >= MAX_RECORDING_SECONDS &&
+          recorder.state === "recording"
+        ) {
+          recorder.stop();
+        }
       }, 1000);
     } catch (error) {
       recordingStreamRef.current?.getTracks().forEach((track) => track.stop());
       recordingStreamRef.current = null;
       recorderRef.current = null;
+      if (!mountedRef.current) return;
       setRecording(false);
       toastStore.getState().showToast({
         tone: "danger",
         title: "Голосовое сообщение",
         message: voiceErrorMessage(error),
       });
+    } finally {
+      startingRecordingRef.current = false;
+      if (mountedRef.current) setStartingRecording(false);
     }
   };
 
@@ -269,21 +331,30 @@ export function MessageInput({
             aria-label="Сообщение"
             value={value}
             placeholder="Напишите сообщение…"
-            disabled={isUploadingVoice}
+            maxLength={4000}
+            disabled={isUploadingVoice || isStartingRecording}
             onBlur={clearTyping}
             onChange={(event) => {
               const nextValue = event.target.value;
               setValue(nextValue);
 
               if (nextValue.trim()) {
-                onTypingStart();
+                if (!typingActiveRef.current) {
+                  typingActiveRef.current = true;
+                  onTypingStart();
+                }
                 queueTypingStop();
               } else {
                 clearTyping();
               }
             }}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.shiftKey) {
+              if (
+                event.key === "Enter" &&
+                !event.shiftKey &&
+                !event.nativeEvent.isComposing &&
+                event.keyCode !== 229
+              ) {
                 event.preventDefault();
                 void submit();
               }
@@ -317,11 +388,11 @@ export function MessageInput({
               <button
                 type="button"
                 aria-label="Записать голосовое сообщение"
-                disabled={isSending || isUploadingVoice}
+                disabled={isSending || isUploadingVoice || isStartingRecording}
                 className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/7 text-cyan-100 transition hover:bg-white/12 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
                 onClick={() => void startRecording()}
               >
-                {isUploadingVoice ? (
+                {isUploadingVoice || isStartingRecording ? (
                   <LoaderCircle className="h-5 w-5 animate-spin" />
                 ) : (
                   <Mic className="h-5 w-5" />
@@ -331,7 +402,12 @@ export function MessageInput({
             <button
               type="submit"
               aria-label="Отправить"
-              disabled={!value.trim() || isSending || isUploadingVoice}
+              disabled={
+                !value.trim() ||
+                isSending ||
+                isUploadingVoice ||
+                isStartingRecording
+              }
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-blue-600 text-white transition-colors hover:brightness-110 active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <SendHorizonal className="h-4 w-4" />

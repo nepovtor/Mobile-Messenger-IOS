@@ -181,4 +181,55 @@ describe("httpRequest", () => {
       message: "Network error. Please check your connection.",
     });
   });
+
+  it("does not refresh or replay a request after its session is cancelled", async () => {
+    const controller = new AbortController();
+    let respond!: (response: Response) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockImplementation(
+        () =>
+          new Promise<Response>((resolve) => {
+            respond = resolve;
+          }),
+      ),
+    );
+    const pending = httpRequest("/chats", { signal: controller.signal });
+    controller.abort();
+    respond({ ok: false, status: 401, text: async () => "{}" } as Response);
+    await expect(pending).rejects.toMatchObject({ status: 0 });
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not retry a cancelled request even when a refresh was already in flight", async () => {
+    const controller = new AbortController();
+    let respondRefresh!: (response: Response) => void;
+    let refreshStarted!: () => void;
+    const started = new Promise<void>((resolve) => {
+      refreshStarted = resolve;
+    });
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 401,
+          text: async () => "{}",
+        })
+        .mockImplementationOnce(
+          () =>
+            new Promise<Response>((resolve) => {
+              respondRefresh = resolve;
+              refreshStarted();
+            }),
+        ),
+    );
+    const pending = httpRequest("/chats", { signal: controller.signal });
+    await started;
+    controller.abort();
+    respondRefresh({ ok: true, status: 204, text: async () => "" } as Response);
+    await expect(pending).rejects.toMatchObject({ status: 0 });
+    expect(vi.mocked(fetch)).toHaveBeenCalledTimes(2);
+  });
 });

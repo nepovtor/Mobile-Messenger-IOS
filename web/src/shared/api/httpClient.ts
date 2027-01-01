@@ -91,9 +91,18 @@ export async function httpRequest<T>(
     authMode = "user",
     skipAuthRefresh = false,
     headers,
+    signal,
     ...requestInit
   } = options;
-  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  const cancel = () => controller.abort();
+  if (signal?.aborted) cancel();
+  signal?.addEventListener("abort", cancel, { once: true });
+  const timeout = window.setTimeout(cancel, timeoutMs);
+  const ensureNotCancelled = () => {
+    if (signal?.aborted) {
+      throw new ApiError("Request cancelled.", 0);
+    }
+  };
   const requestHeaders = new Headers(headers);
   if (!requestHeaders.has("Content-Type")) {
     requestHeaders.set("Content-Type", "application/json");
@@ -105,6 +114,7 @@ export async function httpRequest<T>(
   }
 
   try {
+    ensureNotCancelled();
     const response = await fetch(`${appConfig.apiBaseUrl}${path}`, {
       ...requestInit,
       credentials: "include",
@@ -113,17 +123,23 @@ export async function httpRequest<T>(
     });
 
     const payload = await parseJson(response);
+    ensureNotCancelled();
     if (
       response.status === 401 &&
       authMode !== "none" &&
       !skipAuthRefresh &&
-      !legacyAccessToken &&
-      (await refreshSession(authMode))
+      !legacyAccessToken
     ) {
-      return httpRequest<T>(path, {
-        ...options,
-        skipAuthRefresh: true,
-      });
+      const refreshed = await refreshSession(authMode);
+      // A request created before logout must never retry using the next
+      // account's refreshed cookie. It must also not log that account out.
+      ensureNotCancelled();
+      if (refreshed) {
+        return httpRequest<T>(path, {
+          ...options,
+          skipAuthRefresh: true,
+        });
+      }
     }
 
     if (!response.ok) {
@@ -154,6 +170,7 @@ export async function httpRequest<T>(
     throw new ApiError("Network error. Please check your connection.", 0);
   } finally {
     window.clearTimeout(timeout);
+    signal?.removeEventListener("abort", cancel);
   }
 }
 

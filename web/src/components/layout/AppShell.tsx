@@ -43,6 +43,12 @@ export function AppShell({
   const connectionState = realtimeStore((state) => state.connectionState);
   const realtimeError = realtimeStore((state) => state.lastError);
   const [isSidebarOpen, setSidebarOpen] = useState(true);
+  const [isNarrowViewport, setNarrowViewport] = useState(
+    () => window.innerWidth < 768,
+  );
+  const [isDocumentVisible, setDocumentVisible] = useState(
+    () => document.visibilityState !== "hidden",
+  );
   const [contacts, setContacts] = useState<ContactEntry[]>([]);
   const [isLoadingContacts, setLoadingContacts] = useState(false);
   const [isAddingContact, setAddingContact] = useState(false);
@@ -58,6 +64,19 @@ export function AppShell({
     [chats, selectedChatId],
   );
   const chatIdFromUrl = searchParams.get("chatId");
+  const canShowChat = !isNarrowViewport || !isSidebarOpen;
+
+  useEffect(() => {
+    const resize = () => setNarrowViewport(window.innerWidth < 768);
+    const visibility = () =>
+      setDocumentVisible(document.visibilityState !== "hidden");
+    window.addEventListener("resize", resize);
+    document.addEventListener("visibilitychange", visibility);
+    return () => {
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", visibility);
+    };
+  }, []);
 
   useEffect(() => {
     let isCancelled = false;
@@ -101,10 +120,14 @@ export function AppShell({
   }, [currentUser.userID]);
 
   useEffect(() => {
-    if (selectedChatId && !messagesByChatId[selectedChatId]) {
+    if (selectedChatId) void loadMessages(selectedChatId);
+  }, [loadMessages, selectedChatId]);
+
+  useEffect(() => {
+    if (connectionState === "connected" && selectedChatId) {
       void loadMessages(selectedChatId);
     }
-  }, [loadMessages, messagesByChatId, selectedChatId]);
+  }, [connectionState, loadMessages, selectedChatId]);
 
   useEffect(() => {
     if (!chatError) {
@@ -216,7 +239,12 @@ export function AppShell({
       .reverse()
       .find((message) => message.authorID !== currentUser.userID);
 
-    if (!latestIncoming || latestIncoming.status === "read") {
+    if (
+      !latestIncoming ||
+      latestIncoming.status === "read" ||
+      !isDocumentVisible ||
+      !canShowChat
+    ) {
       return;
     }
 
@@ -226,9 +254,17 @@ export function AppShell({
         messageID: latestIncoming.id,
       });
     } catch {
-      void chatApi.markRead(selectedChat.id, latestIncoming.id);
+      void chatApi
+        .markRead(selectedChat.id, latestIncoming.id)
+        .catch(() => undefined);
     }
-  }, [currentUser.userID, messagesByChatId, selectedChat]);
+  }, [
+    currentUser.userID,
+    messagesByChatId,
+    selectedChat,
+    canShowChat,
+    isDocumentVisible,
+  ]);
 
   async function handleAddContact(phone: string) {
     const validationMessage = validateContactPhone(phone);
@@ -368,8 +404,9 @@ export function AppShell({
               !isSidebarOpen && selectedChat ? "flex" : "hidden md:flex",
             )}
           >
-            {selectedChat ? (
+            {selectedChat && canShowChat ? (
               <ChatPanel
+                key={`${currentUser.userID}:${selectedChat.id}`}
                 chat={selectedChat}
                 messages={messagesByChatId[selectedChat.id] ?? []}
                 currentUser={currentUser}
