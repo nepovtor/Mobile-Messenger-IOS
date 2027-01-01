@@ -580,9 +580,10 @@ struct AuthView: View {
                     .font(.system(size: 16, weight: .semibold))
 
                 Text(title)
-                    .font(.system(size: 16, weight: .bold, design: .rounded))
+                    .font(.body.weight(.semibold))
+                    .multilineTextAlignment(.center)
             }
-            .frame(height: 54)
+            .frame(minHeight: 54)
         }
         .modifier(
             CompactActionButtonStyleModifier(prominent: prominent)

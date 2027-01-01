@@ -758,20 +758,33 @@ private struct MessageBubbleView: View {
     }
 
     private var metadata: some View {
-        HStack(spacing: 5) {
-            Text(message.createdAt, style: .time)
-                .monospacedDigit()
-            if message.editedAt != nil {
-                Text("изменено")
-            }
-            if message.isOutgoing {
-                MessageStatusView(status: message.status)
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .trailing, spacing: 4) {
+                    metadataContents
+                }
+            } else {
+                HStack(spacing: 5) {
+                    metadataContents
+                }
             }
         }
         .font(.caption2)
         .foregroundStyle(AppTheme.messageMetadata)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var metadataContents: some View {
+        Text(message.createdAt, style: .time)
+            .monospacedDigit()
+        if message.editedAt != nil {
+            Text("изменено")
+        }
+        if message.isOutgoing {
+            MessageStatusView(status: message.status)
+        }
     }
 
     private var isHighContrastDarkActive: Bool {
