@@ -6,6 +6,7 @@ import {
   HttpStatus,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
+import { STATUS_CODES } from "node:http";
 import { appLogger, getSafeRoutePath } from "./app-logger";
 
 type RequestWithLogContext = Request & {
@@ -15,7 +16,79 @@ type RequestWithLogContext = Request & {
 type ErrorResponseBody = {
   code?: unknown;
   error?: unknown;
+  message?: unknown;
 };
+
+const RETRY_MESSAGE = "Backend is unavailable. Please try again later.";
+
+// These are established, static product messages emitted by the server.
+// Keep them compatible with existing auth, media and Matrix clients without
+// forwarding arbitrary upstream/provider response bodies.
+const SAFE_SERVER_MESSAGES = new Map<number, ReadonlySet<string>>([
+  [HttpStatus.INTERNAL_SERVER_ERROR, new Set(["Message operation failed"])],
+  [
+    HttpStatus.SERVICE_UNAVAILABLE,
+    new Set([
+      "Verification provider unavailable",
+      "Telegram pairing unavailable",
+      "Voice message storage is unavailable",
+      "Private media storage is not configured",
+      "Private media storage is unavailable",
+      "Matrix revocation is pending; retry later",
+      "Matrix login is quarantined after revocation; retry later",
+      "Matrix login unavailable; retry later",
+    ]),
+  ],
+]);
+
+function standardResponse(status: number, message: string) {
+  return {
+    statusCode: status,
+    message,
+    error: STATUS_CODES[status] ?? "Request failed",
+  };
+}
+
+function clientErrorResponse(exceptionResponse: unknown, status: number) {
+  const body =
+    typeof exceptionResponse === "object" && exceptionResponse !== null
+      ? (exceptionResponse as ErrorResponseBody)
+      : undefined;
+  const message =
+    typeof exceptionResponse === "string" ? exceptionResponse : body?.message;
+
+  if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+    // Server failures should explain recovery, not reveal private paths,
+    // provider responses, SQL details, tokens, or arbitrary error fields.
+    const safeMessage =
+      typeof message === "string" &&
+      SAFE_SERVER_MESSAGES.get(status)?.has(message)
+        ? message
+        : RETRY_MESSAGE;
+    return standardResponse(status, safeMessage);
+  }
+
+  if (
+    status === HttpStatus.NOT_FOUND &&
+    typeof message === "string" &&
+    /^Cannot [A-Z]+(?:\s|$)/.test(message)
+  ) {
+    // Nest's default unmatched-route message echoes the raw request URL.
+    return standardResponse(status, "The requested resource was not found.");
+  }
+
+  // Preserve explicit application error codes/details and validation arrays
+  // for existing clients, including the exact resend-cooldown text.
+  if (body) return body;
+  return {
+    statusCode: status,
+    message:
+      typeof message === "string"
+        ? message
+        : "The request could not be completed.",
+    error: HttpStatus[status],
+  };
+}
 
 function normalizeErrorCode(value: unknown): string | null {
   if (typeof value !== "string") {
@@ -67,15 +140,9 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         });
       }
 
-      if (typeof exceptionResponse === "object" && exceptionResponse !== null) {
-        response.status(status).json(exceptionResponse);
-      } else {
-        response.status(status).json({
-          statusCode: status,
-          message: exceptionResponse,
-          error: HttpStatus[status],
-        });
-      }
+      response
+        .status(status)
+        .json(clientErrorResponse(exceptionResponse, status));
       return;
     }
 
@@ -95,10 +162,8 @@ export class GlobalExceptionFilter implements ExceptionFilter {
         errorCode,
       },
     );
-    response.status(HttpStatus.INTERNAL_SERVER_ERROR).json({
-      statusCode: HttpStatus.INTERNAL_SERVER_ERROR,
-      message: "Internal server error",
-      error: "Internal Server Error",
-    });
+    response
+      .status(HttpStatus.INTERNAL_SERVER_ERROR)
+      .json(standardResponse(HttpStatus.INTERNAL_SERVER_ERROR, RETRY_MESSAGE));
   }
 }
